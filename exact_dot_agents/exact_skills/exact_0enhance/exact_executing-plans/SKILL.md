@@ -1,6 +1,7 @@
 ---
 name: executing-plans
 description: Use when you have a written implementation plan to execute task-by-task with verification.
+disable-model-invocation: true
 ---
 
 # Executing Plans

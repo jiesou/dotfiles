@@ -10,7 +10,8 @@ window.__ModuleLoader__.load({
 			"shortcuts",
 			"sessions",
 			"modelDirectories",
-			"uiWorkspace"
+			"uiWorkspace",
+			"workspaces"
 		];
 		const COMPOSER_INPUT_SELECTOR = [
 			"[data-composer-input]",
@@ -20,6 +21,13 @@ window.__ModuleLoader__.load({
 			"[contenteditable][data-phase]"
 		].join(", ");
 		const ACCESS_MODE_ARIA_PREFIXES = ["访问模式", "Access mode"];
+		const APPROVAL_CARD_SELECTOR = "[data-approval-key]";
+		/** Surfaces that own Enter/Escape themselves: a text field, a menu, a modal. */
+		const APPROVAL_KEY_EXCLUSIONS = [
+			"input, textarea, select, [contenteditable=\"true\"], [contenteditable=\"\"]",
+			"[role=\"dialog\"], [role=\"menu\"], [role=\"listbox\"]",
+			"[data-shortcut-modal], [inert], iframe, .xterm"
+		].join(", ");
 		function flatModelList(groups) {
 			const flat = [];
 			for (const group of groups) {
@@ -58,6 +66,63 @@ window.__ModuleLoader__.load({
 			try {
 				directory.select(selection).catch(() => {});
 			} catch {}
+		}
+		function visibleSessionIds(scope) {
+			const snapshot = scope.sessions.list.getSnapshot();
+			const archived = new Set(scope.workspaces?.list.getSnapshot().archivedSessionIds ?? []);
+			const listed = Array.from(document.querySelectorAll("[data-row-key^=\"session:\"]")).map((row) => (row.dataset.rowKey ?? "").slice(8)).filter((id) => !archived.has(id));
+			if (listed.length > 0) return listed;
+			const current = currentSessionId(snapshot);
+			return (snapshot.ids ?? []).filter((id) => {
+				const row = snapshot.byId?.[id];
+				if (row === void 0 || row.origin === "subagent" || archived.has(id)) return false;
+				return row.blank !== true || id === current;
+			});
+		}
+		function currentSessionId(snapshot) {
+			return Object.values(snapshot.byId ?? {}).find((row) => (row.retainedBy?.mainView ?? 0) > 0)?.id ?? snapshot.current ?? void 0;
+		}
+		function switchSession(scope, direction) {
+			if (scope.uiWorkspace === void 0) return false;
+			const ids = visibleSessionIds(scope);
+			if (ids.length === 0) return false;
+			const current = currentSessionId(scope.sessions.list.getSnapshot());
+			const at = current === void 0 ? -1 : ids.indexOf(current);
+			const target = ids[at < 0 ? direction < 0 ? ids.length - 1 : 0 : (at + direction + ids.length) % ids.length];
+			if (target === void 0 || target === current) return false;
+			try {
+				scope.uiWorkspace.openSession(target);
+				return true;
+			} catch {
+				return false;
+			}
+		}
+		function approvalCard() {
+			const cards = document.querySelectorAll(APPROVAL_CARD_SELECTOR);
+			return cards.item(cards.length - 1);
+		}
+		/**
+		* The official card answers Enter/Escape only from a keydown its own root
+		* receives, so the documented keys die whenever focus sits elsewhere. A
+		* shortcut belongs to the page: press its own buttons instead, which keeps
+		* the card's decision lock and disabled states authoritative.
+		*/
+		function onApprovalKeyDown(event) {
+			if (event.isComposing || event.keyCode === 229 || event.defaultPrevented || event.repeat) return;
+			if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+			if (event.key !== "Enter" && event.key !== "Escape") return;
+			const card = approvalCard();
+			if (card === null || card.getAttribute("aria-busy") === "true") return;
+			const target = event.target instanceof Element ? event.target : null;
+			const excluded = target?.closest(APPROVAL_KEY_EXCLUSIONS) ?? null;
+			if (excluded !== null && excluded.closest("[data-composer-card]") === null) return;
+			if (target !== null && card.contains(target)) return;
+			const buttons = Array.from(card.querySelectorAll("button")).filter((button) => button.getAttribute("aria-haspopup") === null);
+			const choice = event.key === "Enter" ? buttons[1] : buttons[0];
+			if (choice === void 0 || choice.disabled) return;
+			event.preventDefault();
+			event.stopPropagation();
+			choice.click();
 		}
 		function markedIndex(items) {
 			const byAria = items.findIndex((item) => item.getAttribute("aria-checked") === "true" || item.getAttribute("aria-selected") === "true");
@@ -144,6 +209,9 @@ window.__ModuleLoader__.load({
 		function isAltOnly(gesture) {
 			return gesture.alt && !gesture.control && !gesture.shift && !gesture.meta;
 		}
+		function isControlOnly(gesture) {
+			return gesture.control && !gesture.alt && !gesture.shift && !gesture.meta;
+		}
 		function startSession(scope) {
 			if (scope.uiWorkspace === void 0) return false;
 			try {
@@ -167,6 +235,10 @@ window.__ModuleLoader__.load({
 			status().last = gesture.code;
 			if (gesture.defaultPrevented || gesture.composing || gesture.repeat) return;
 			if (context.modal !== null || context.region === "terminal") return;
+			if (isControlOnly(gesture) && (gesture.code === "ArrowUp" || gesture.code === "ArrowDown")) {
+				if (switchSession(scope, gesture.code === "ArrowUp" ? -1 : 1)) input.consume();
+				return;
+			}
 			if (!isAltOnly(gesture)) return;
 			if (gesture.code === "KeyA") {
 				if (cyclePermission()) input.consume();
@@ -228,18 +300,29 @@ window.__ModuleLoader__.load({
 						code: "ArrowRight",
 						modifiers: ["alt"]
 					}]);
+					const disposeSwitch = fixed("session.switch", "切换会话", ["Ctrl+↑", "Ctrl+↓"], [{
+						code: "ArrowUp",
+						modifiers: ["control"]
+					}, {
+						code: "ArrowDown",
+						modifiers: ["control"]
+					}]);
 					const offFixed = scope.shortcuts.observeFixedInput((input) => {
 						onFixedInput(scope, input);
 					});
 					const handler = (event) => onKeyDown(scope, event);
 					document.addEventListener("keydown", handler, true);
+					const approvalHandler = (event) => onApprovalKeyDown(event);
+					document.addEventListener("keydown", approvalHandler, true);
 					return () => {
 						disposePermission();
 						disposeSession();
 						disposePaging();
 						disposeEffort();
+						disposeSwitch();
 						offFixed();
 						document.removeEventListener("keydown", handler, true);
+						document.removeEventListener("keydown", approvalHandler, true);
 					};
 				}, "dsh-ya-simple-shortcuts: gap shortcuts");
 			});

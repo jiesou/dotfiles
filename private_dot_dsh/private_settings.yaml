@@ -1,0 +1,146 @@
+llm-pi-ai:
+  providers:
+    magpie:
+      displayName: Magpie
+      apiKeyEnv: MAGPIE_GATEWAY_KEY
+      api: openai-completions
+      # magpie: points at magpie's local gateway; Disconnect in magpie or `magpie uninstall` undoes it, or remove this entry and pick another model
+      baseURL: http://127.0.0.1:3425/v1
+      models:
+        - id: auto/claude-fable-5-2
+          name: Claude Fable 5.2
+          contextWindow: 1000000
+          input: [text, image]
+          reasoningEfforts:
+            low: low
+            medium: medium
+            high: high
+            xhigh: xhigh
+            max: max
+        - id: auto/deepseek-v4.1-flash
+          name: DeepSeek V4.1 Flash
+          contextWindow: 1048576
+          input: [text, image]
+          reasoningEfforts:
+            low: low
+            high: high
+            max: max
+        - id: auto/muse-ember-1.1-free
+          name: Muse Ember 1.1 Free
+          contextWindow: 1048576
+          input: [text, image]
+          reasoningEfforts:
+            minimal: minimal
+            low: low
+            medium: medium
+            high: high
+            xhigh: xhigh
+            max: max
+        - id: auto/hy4flash-free
+          name: Hy4 flash Free
+          contextWindow: 983040
+          input: [text, image]
+          reasoningEfforts:
+            high: high
+        - id: auto/minimax-m4
+          name: MiniMax-M4
+          contextWindow: 1000000
+          input: [text, image]
+          reasoningEfforts:
+            low: low
+            medium: medium
+            high: high
+            xhigh: xhigh
+            max: max
+      streamIdleTimeoutMs: 600000
+      defaultMaxTokens: 32768
+    magpie-gemini:
+      displayName: Magpie · Gemini
+      apiKeyEnv: MAGPIE_GATEWAY_KEY
+      api: google-generative-ai
+      # magpie: points at magpie's local gateway; Disconnect in magpie or `magpie uninstall` undoes it, or remove this entry and pick another model
+      baseURL: http://127.0.0.1:3425/v1beta
+      models:
+        - id: auto/gemini-4-neon
+          name: Gemini 4 Neon
+          contextWindow: 1048576
+          input: [text, image]
+          reasoningEfforts:
+            low: low
+            medium: medium
+            high: high
+        - id: auto/gemini-4-carbon
+          name: Gemini 4 Carbon
+          contextWindow: 1048576
+          input: [text, image]
+          reasoningEfforts:
+            low: low
+            medium: medium
+            high: high
+        - id: auto/gemini-4-hydrogen
+          name: Gemini 4 Hydrogen
+          contextWindow: 1048576
+          input: [text, image]
+          reasoningEfforts:
+            low: low
+            medium: medium
+            high: high
+      streamIdleTimeoutMs: 600000
+      defaultMaxTokens: 32768
+    magpie-responses:
+      displayName: Magpie · Responses
+      apiKeyEnv: MAGPIE_GATEWAY_KEY
+      api: openai-responses
+      # magpie: points at magpie's local gateway; Disconnect in magpie or `magpie uninstall` undoes it, or remove this entry and pick another model
+      baseURL: http://127.0.0.1:3425/v1
+      models:
+        - id: auto/gpt-6.3-astra
+          name: GPT-6.3 Astra
+          contextWindow: 922000
+          input: [text, image]
+          reasoningEfforts:
+            low: low
+            medium: medium
+            high: high
+            xhigh: xhigh
+            max: max
+          compat:
+            supportsStrictMode: true
+        - id: auto/gpt-6-luna
+          name: GPT-6 Luna
+          contextWindow: 922000
+          input: [text, image]
+          reasoningEfforts:
+            low: low
+            medium: medium
+            high: high
+            xhigh: xhigh
+            max: max
+          compat:
+            supportsStrictMode: true
+        - id: auto/gpt-6.2-sol
+          name: GPT-6.2 Sol
+          contextWindow: 922000
+          input: [text, image]
+          reasoningEfforts:
+            low: low
+            medium: medium
+            high: high
+            xhigh: xhigh
+            max: max
+          compat:
+            supportsStrictMode: true
+        - id: auto/claude-opus-5-5
+          name: Claude Opus 5.5
+          contextWindow: 1000000
+          input: [text, image]
+          reasoningEfforts:
+            low: low
+            medium: medium
+            high: high
+            xhigh: xhigh
+            max: max
+          compat:
+            supportsStrictMode: true
+      streamIdleTimeoutMs: 600000
+      defaultMaxTokens: 32768

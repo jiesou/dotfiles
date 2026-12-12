@@ -8,6 +8,7 @@ metadata:
 requires:
   bins:
     - dsh
+disable-model-invocation: true
 ---
 
 # 创建官方 bundle / cordis 插件

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Gap shortcuts for the DSH WebUI, registered via the official ctx.shortcuts fixed-input API: permission mode cycle, user-message paging, reasoning effort cycle, agent preset cycle.",
+  "description": "Gap shortcuts for the DSH WebUI, registered via the official ctx.shortcuts fixed-input API: permission mode cycle, user-message paging, reasoning effort cycle, agent preset cycle, session switching.",
   "exports": {
     ".": {
       "types": "./lib/index.d.ts",

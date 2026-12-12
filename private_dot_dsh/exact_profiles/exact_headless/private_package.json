@@ -1,0 +1,59 @@
+{
+  "name": "dsh-profile-web",
+  "private": true,
+  "dependencies": {
+    "@bill9109/dsh-web-ui-notify": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-web-ui-notify",
+    "@dsh-external/dsh-mobile": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-mobile",
+    "@jiesou/dsh-cline-free-provider": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-cline-free-provider",
+    "@jiesou/dsh-commandcode-go-provider": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-commandcode-go-provider",
+    "@jiesou/dsh-focus-preset": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-focus-preset",
+    "@jiesou/dsh-nous-portal-free-provider": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-nous-portal-free-provider",
+    "@jiesou/dsh-opencode-zen-free-provider": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-opencode-zen-free-provider",
+    "@jiesou/dsh-stream-rules": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-stream-rules",
+    "@jiesou/dsh-timeout-auto-reject": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-timeout-auto-reject",
+    "@jiesou/dsh-webui-fix-pack": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-webui-fix-pack/bundles/dsh-webui-fix-pack",
+    "dsh-sandbox-better": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-sandbox-better",
+    "dsh-sandbox-landlock": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-sandbox-landlock",
+    "dsh-status-rotator": "^0.37.0",
+    "dsh-subagent-background-only": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-subagent-background-only",
+    "dsh-tinyfish-search": "0.21.0",
+    "dsh-tool-deny": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-tool-deny",
+    "dsh-ya-simple-shortcuts": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-ya-simple-shortcuts"
+  },
+  "dsh": {
+    "profile": {
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@deepseek-ai/dsh-web-app",
+        "@jiesou/dsh-timeout-auto-reject",
+        "dsh-sandbox-landlock",
+        "dsh-sandbox-better",
+        "@jiesou/dsh-focus-preset",
+        "@jiesou/dsh-webui-fix-pack",
+        "@jiesou/dsh-cline-free-provider",
+        "@jiesou/dsh-opencode-zen-free-provider",
+        "@bill9109/dsh-web-ui-notify",
+        "dsh-ya-simple-shortcuts",
+        "@jiesou/dsh-stream-rules",
+        "@deepseek-ai/dsh-experimental-session-titles-bundle",
+        "dsh-status-rotator",
+        "@deepseek-ai/dsh-experimental-inspector-profile",
+        "dsh-tinyfish-search"
+      ]
+    }
+  },
+  "devDependencies": {
+    "@jiesou/dsh-webui-fix-composer-focus-restore": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-webui-fix-pack/plugins/dsh-webui-fix-composer-focus-restore",
+    "@jiesou/dsh-webui-fix-double-enter-to-steer": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-webui-fix-pack/plugins/dsh-webui-fix-double-enter-to-steer",
+    "@jiesou/dsh-webui-fix-hide-like-dislike": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-webui-fix-pack/plugins/dsh-webui-fix-hide-like-dislike",
+    "@jiesou/dsh-webui-fix-hide-session-log-btn": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-webui-fix-pack/plugins/dsh-webui-fix-hide-session-log-btn",
+    "@jiesou/dsh-webui-fix-ime-multiline-commit": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-webui-fix-pack/plugins/dsh-webui-fix-ime-multiline-commit",
+    "@jiesou/dsh-webui-fix-mobile-enter-newline": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-webui-fix-pack/plugins/dsh-webui-fix-mobile-enter-newline",
+    "@jiesou/dsh-webui-fix-mobile-hide-h-scroll": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-webui-fix-pack/plugins/dsh-webui-fix-mobile-hide-h-scroll",
+    "@jiesou/dsh-webui-fix-mobile-keyboard-blur": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-webui-fix-pack/plugins/dsh-webui-fix-mobile-keyboard-blur",
+    "@jiesou/dsh-webui-fix-mobile-stats-line": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-webui-fix-pack/plugins/dsh-webui-fix-mobile-stats-line",
+    "@jiesou/dsh-webui-fix-pwa": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-webui-fix-pack/plugins/dsh-webui-fix-pwa",
+    "@jiesou/dsh-webui-fix-session-row-context-menu": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-webui-fix-pack/plugins/dsh-webui-fix-session-row-context-menu",
+    "@jiesou/dsh-webui-fix-subagent-panel": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-webui-fix-pack/plugins/dsh-webui-fix-subagent-panel"
+  }
+}

@@ -167,6 +167,28 @@ true 即开启， false 即断电
 | pveImmortalWrt | 192.168.13.1 | ImmortalWrt, PPPoE 出口, DHCP 服务器, OpenClash fake-IP, EasyTier 10.144.13.1/24 |
 | PVE LXC 容器 | 192.168.13.101 | CasaOS + Docker |
 
+#### DDNS 与外部访问
+
+WSC 家控制两个域名（NS：`loliis.top` 在 Cloudflare，`jiecs.top` 在阿里云云解析 DNS 带备案）：
+
+| 域名 | 用途 |
+| ---- | ---- |
+| `loliis.top` | `i.loliis.top` 是 WSC 家（13.1 移动 1000M PPPoE）的 **IPv6 DDNS**，解析到 13.1 的公网 IPv6 |
+| `jiecs.top` | `*.jiecs.top` 接入 **腾讯云 EdgeOne 免费 CDN**，可设置自定义回源端口，对外提供公网 80/443 双栈 |
+
+三个关键路径：
+
+| 路径 | 是什么 |
+| ---- | ------ |
+| `i.loliis.top:23333` | 13.1 的 SSH（dropbear 只听 22，防火墙 IPv6 DNAT `23333 → 22`） |
+| `i.jiecs.top` | **trojan + ws** 回家节点（13.1 OpenClash `trojan-in`） |
+| `i-et.jiecs.top` | **EasyTier WebSocket 中继**（`ws://`，走 80，无证书） |
+
+- DDNS：13.1 上 ddns-scripts 跑 Cloudflare 更新
+- `i.loliis.top` 的 Let's Encrypt ECC 证书由 acme.sh 签发（`/etc/acme/i.loliis.top_ecc`）
+- 各节点 easytier `peeradd` 统一为：`ws://i-et.jiecs.top` + `tcp://i.loliis.top:11010` + `udp://110.42.103.37:11010`
+- 13.1 另有 `ss-in` 也是回家节点
+
 ---
 
 ### 10.55.0.0/16 — 校园大内网

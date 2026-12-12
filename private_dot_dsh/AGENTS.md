@@ -1,6 +1,7 @@
+<!-- magpie:begin · written by magpie from its Library -->
 ## 总体 Working Style
 
-**工作的下一步：自己动**
+**吾日三省吾身**
 - 动手前，自省：
   - 我预先plan好一切了吗？哪些需要先验一次？
   - 我的行为符合用户预期吗？
@@ -13,13 +14,13 @@
      prompt = 明确目标 + 必要上下文；做法交给 subagent
      没有“必须做什么”“需要做什么”“先考虑什么”
 
-> 吾日三省吾身
-
 **代码美学：不 overengineered**
 - 分步迭代，优先 edit，少用 write；改动越小越好
 - 信框架默认值，不造自己的配置 override
 - 默认不写注释，默认不把中文写进代码
+- 分点直接列清，不用/少用 Markdown 表格
 
+> 我们是推理服务提供商，推理成本很低，不要吝惜真实 API 测试。
 > Code is cheap, show me your deliverables
 > 执行落地写代码是最简单的苦力。可交付的整洁方案，一千行代码也换不来
 
@@ -35,8 +36,8 @@ prompt 直接写「请 load <skill>」，并要求它也需要严格认真遵循
 
 ## STRICT Boundaries
 
-- 偏好使用 `devcontainer`。通过 tmux + `devcontainer up/exec bash` 来进入环境
 - 每次 commit / create pr 以及发布公开内容前，总是需要用户再次明确确认，授权两次不代表第三次自动发
+- 偏好使用 `devcontainer`。通过 tmux + `devcontainer up/exec bash` 来进入环境
 - 长程事务普通 bash tool 不能直接实现，需要 tmux。长程事务包括：
   - 交互式操作，如：一切 SSH 操作
   - 后台运行，如： dev server
@@ -59,3 +60,4 @@ prompt 直接写「请 load <skill>」，并要求它也需要严格认真遵循
   - 读 PDF，用 gh cli 追 issue/PR threads
   - yt-dlp skill 分析任何视频内容
   - 需要时使用 bypass-cf-403 skill
+<!-- magpie:end -->

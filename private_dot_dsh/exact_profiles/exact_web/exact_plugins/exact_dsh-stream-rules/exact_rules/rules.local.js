@@ -44,7 +44,7 @@ export default [
   },
   {
     match: (v) =>
-      wildcard("systemd-run --user *")(v),
+      wildcard("systemd-run --user *")(v) || v.includes("flatpak-spawn ") || v.includes("host-spawn "),
     reject: true,
     prompt: "Bypassing security permissions is prohibited, stop and explain instead of working around it",
   },

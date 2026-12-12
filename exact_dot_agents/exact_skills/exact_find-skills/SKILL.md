@@ -1,6 +1,7 @@
 ---
 name: find-skills
 description: Discover and install agent skills.
+disable-model-invocation: true
 ---
 
 # Find Skills

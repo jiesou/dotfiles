@@ -1,6 +1,7 @@
 ---
 name: find-dsh-plugins
 description: Find DeepSeek plugins. Use when a user asks if dsh can do something. Someone has already implemented it—don't reinvent the wheel.
+disable-model-invocation: true
 ---
 
 # 找插件、装插件

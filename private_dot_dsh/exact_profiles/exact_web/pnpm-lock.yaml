@@ -23,6 +23,9 @@ importers:
       '@jiesou/dsh-commandcode-go-provider':
         specifier: link:/var/home/chen/.dsh/profiles/web/plugins/dsh-commandcode-go-provider
         version: link:plugins/dsh-commandcode-go-provider
+      '@jiesou/dsh-focus-preset':
+        specifier: link:/var/home/chen/.dsh/profiles/web/plugins/dsh-focus-preset
+        version: link:plugins/dsh-focus-preset
       '@jiesou/dsh-nous-portal-free-provider':
         specifier: link:/var/home/chen/.dsh/profiles/web/plugins/dsh-nous-portal-free-provider
         version: link:plugins/dsh-nous-portal-free-provider
@@ -38,9 +41,9 @@ importers:
       '@jiesou/dsh-webui-fix-pack':
         specifier: link:/var/home/chen/.dsh/profiles/web/plugins/dsh-webui-fix-pack/bundles/dsh-webui-fix-pack
         version: link:plugins/dsh-webui-fix-pack/bundles/dsh-webui-fix-pack
-      '@jiesou/dsh-focus-preset':
-        specifier: link:/var/home/chen/.dsh/profiles/web/plugins/dsh-focus-preset
-        version: link:plugins/dsh-focus-preset
+      dsh-sandbox-better:
+        specifier: link:/var/home/chen/.dsh/profiles/web/plugins/dsh-sandbox-better
+        version: link:plugins/dsh-sandbox-better
       dsh-sandbox-landlock:
         specifier: link:/var/home/chen/.dsh/profiles/web/plugins/dsh-sandbox-landlock
         version: link:plugins/dsh-sandbox-landlock
@@ -51,7 +54,7 @@ importers:
         specifier: link:/var/home/chen/.dsh/profiles/web/plugins/dsh-subagent-background-only
         version: link:plugins/dsh-subagent-background-only
       dsh-tinyfish-search:
-        specifier: ^0.21.0
+        specifier: 0.21.0
         version: 0.21.0(@deepseek-ai/cordis@4.0.4)(@deepseek-ai/dsh-credentials@0.1.7-rc.2(@deepseek-ai/cordis@4.0.4)(@deepseek-ai/dsh-invariants@0.1.7-rc.2(@deepseek-ai/cordis@4.0.4)))(@deepseek-ai/dsh-launch-environment@0.1.7-rc.2(@deepseek-ai/cordis@4.0.4))(@deepseek-ai/dsh-web@0.1.7-rc.2(@deepseek-ai/cordis@4.0.4)(@deepseek-ai/dsh-llm@0.1.7-rc.2(@deepseek-ai/cordis@4.0.4)))
       dsh-tool-deny:
         specifier: link:/var/home/chen/.dsh/profiles/web/plugins/dsh-tool-deny

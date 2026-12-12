@@ -9,6 +9,9 @@
  * - Alt+X: start a new session
  * - Alt+Up/Down: page the conversation between user messages
  * - Alt+Left/Right: cycle reasoning effort
+ * - Ctrl+Up/Down: switch to the previous/next session in the sidebar order
+ * - Enter/Escape: allow/reject the pending approval card, wherever focus is
+ *   (the official card only listens from inside itself)
  *
  * These are registered as fixed inputs (registerFixed + observeFixedInput)
  * so they appear in the shortcut cheatsheet and participate in conflict
@@ -63,8 +66,17 @@ interface ModelDirectory {
   }): Promise<void>
 }
 
+interface SessionSummaryRow {
+  id: string
+  origin?: string
+  blank?: boolean
+  retainedBy?: Readonly<Record<string, number>>
+}
+
 interface SessionListSnapshot {
   current?: string | null
+  ids?: readonly string[]
+  byId?: Readonly<Record<string, SessionSummaryRow>>
 }
 
 interface ShortcutGesture {
@@ -111,8 +123,14 @@ interface ShortcutScope {
   modelDirectories?: {
     directoryFor(sessionId: string): ModelDirectory
   }
+  workspaces?: {
+    list: {
+      getSnapshot(): { archivedSessionIds: readonly string[] }
+    }
+  }
   uiWorkspace?: {
     startSession(workspaceId?: string): void
+    openSession(sessionId: string): void
   }
   effect(callback: () => void | (() => void), name?: string): unknown
 }
@@ -131,6 +149,7 @@ export const inject = [
   'sessions',
   'modelDirectories',
   'uiWorkspace',
+  'workspaces',
 ] as const
 
 const COMPOSER_INPUT_SELECTOR = [
@@ -142,6 +161,14 @@ const COMPOSER_INPUT_SELECTOR = [
 ].join(', ')
 
 const ACCESS_MODE_ARIA_PREFIXES = ['访问模式', 'Access mode']
+
+const APPROVAL_CARD_SELECTOR = '[data-approval-key]'
+/** Surfaces that own Enter/Escape themselves: a text field, a menu, a modal. */
+const APPROVAL_KEY_EXCLUSIONS = [
+  'input, textarea, select, [contenteditable="true"], [contenteditable=""]',
+  '[role="dialog"], [role="menu"], [role="listbox"]',
+  '[data-shortcut-modal], [inert], iframe, .xterm',
+].join(', ')
 
 function flatModelList(groups: readonly ModelGroup[]): Array<{ provider: string; model: ModelInfo }> {
   const flat: Array<{ provider: string; model: ModelInfo }> = []
@@ -189,6 +216,88 @@ function cycleEffort(scope: ShortcutScope, direction: number): void {
   } catch {
     // The directory can disappear while a session is being switched.
   }
+}
+
+function visibleSessionIds(scope: ShortcutScope): string[] {
+  const snapshot = scope.sessions.list.getSnapshot()
+  const archived = new Set(scope.workspaces?.list.getSnapshot().archivedSessionIds ?? [])
+  const listed = Array.from(
+    document.querySelectorAll<HTMLElement>('[data-row-key^="session:"]'),
+  ).map((row) => (row.dataset.rowKey ?? '').slice('session:'.length))
+    .filter((id) => !archived.has(id))
+  if (listed.length > 0) return listed
+
+  const current = currentSessionId(snapshot)
+  return (snapshot.ids ?? []).filter((id) => {
+    const row = snapshot.byId?.[id]
+    if (row === undefined || row.origin === 'subagent' || archived.has(id)) return false
+    return row.blank !== true || id === current
+  })
+}
+
+function currentSessionId(snapshot: SessionListSnapshot): string | undefined {
+  const byMainView = Object.values(snapshot.byId ?? {})
+    .find((row) => (row.retainedBy?.mainView ?? 0) > 0)
+  return byMainView?.id ?? snapshot.current ?? undefined
+}
+
+function switchSession(scope: ShortcutScope, direction: number): boolean {
+  if (scope.uiWorkspace === undefined) return false
+
+  const ids = visibleSessionIds(scope)
+  if (ids.length === 0) return false
+
+  const current = currentSessionId(scope.sessions.list.getSnapshot())
+  const at = current === undefined ? -1 : ids.indexOf(current)
+  const index = at < 0
+    ? (direction < 0 ? ids.length - 1 : 0)
+    : (at + direction + ids.length) % ids.length
+  const target = ids[index]
+  if (target === undefined || target === current) return false
+
+  try {
+    scope.uiWorkspace.openSession(target)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function approvalCard(): HTMLElement | null {
+  const cards = document.querySelectorAll<HTMLElement>(APPROVAL_CARD_SELECTOR)
+  return cards.item(cards.length - 1)
+}
+
+/**
+ * The official card answers Enter/Escape only from a keydown its own root
+ * receives, so the documented keys die whenever focus sits elsewhere. A
+ * shortcut belongs to the page: press its own buttons instead, which keeps
+ * the card's decision lock and disabled states authoritative.
+ */
+function onApprovalKeyDown(event: KeyboardEvent): void {
+  if (event.isComposing || event.keyCode === 229 || event.defaultPrevented || event.repeat) return
+  if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
+  if (event.key !== 'Enter' && event.key !== 'Escape') return
+
+  const card = approvalCard()
+  if (card === null || card.getAttribute('aria-busy') === 'true') return
+
+  const target = event.target instanceof Element ? event.target : null
+  const excluded = target?.closest(APPROVAL_KEY_EXCLUSIONS) ?? null
+  // A text field, menu or modal keeps its own keys — except the composer,
+  // which the approval card itself replaces (and blocks) while it is pending.
+  if (excluded !== null && excluded.closest('[data-composer-card]') === null) return
+  // Focused inside the card: its own keydown handler owns the decision.
+  if (target !== null && card.contains(target)) return
+
+  const buttons = Array.from(card.querySelectorAll<HTMLButtonElement>('button'))
+    .filter((button) => button.getAttribute('aria-haspopup') === null)
+  const choice = event.key === 'Enter' ? buttons[1] : buttons[0]
+  if (choice === undefined || choice.disabled) return
+
+  event.preventDefault()
+  event.stopPropagation()
+  choice.click()
 }
 
 function markedIndex(items: readonly HTMLElement[]): number {
@@ -319,6 +428,10 @@ function isAltOnly(gesture: ShortcutGesture): boolean {
   return gesture.alt && !gesture.control && !gesture.shift && !gesture.meta
 }
 
+function isControlOnly(gesture: ShortcutGesture): boolean {
+  return gesture.control && !gesture.alt && !gesture.shift && !gesture.meta
+}
+
 function startSession(scope: ShortcutScope): boolean {
   if (scope.uiWorkspace === undefined) return false
   try {
@@ -351,6 +464,11 @@ function onFixedInput(scope: ShortcutScope, input: ShortcutFixedInput): void {
   status().last = gesture.code
   if (gesture.defaultPrevented || gesture.composing || gesture.repeat) return
   if (context.modal !== null || context.region === 'terminal') return
+
+  if (isControlOnly(gesture) && (gesture.code === 'ArrowUp' || gesture.code === 'ArrowDown')) {
+    if (switchSession(scope, gesture.code === 'ArrowUp' ? -1 : 1)) input.consume()
+    return
+  }
 
   if (!isAltOnly(gesture)) return
 
@@ -412,6 +530,10 @@ export function apply(ctx: ClientContext): void {
         { code: 'ArrowLeft', modifiers: ['alt'] },
         { code: 'ArrowRight', modifiers: ['alt'] },
       ])
+      const disposeSwitch = fixed('session.switch', '切换会话', ['Ctrl+↑', 'Ctrl+↓'], [
+        { code: 'ArrowUp', modifiers: ['control'] },
+        { code: 'ArrowDown', modifiers: ['control'] },
+      ])
 
       const offFixed = scope.shortcuts.observeFixedInput((input) => {
         onFixedInput(scope, input)
@@ -420,13 +542,18 @@ export function apply(ctx: ClientContext): void {
       const handler = (event: KeyboardEvent) => onKeyDown(scope, event)
       document.addEventListener('keydown', handler, true)
 
+      const approvalHandler = (event: KeyboardEvent) => onApprovalKeyDown(event)
+      document.addEventListener('keydown', approvalHandler, true)
+
       return () => {
         disposePermission()
         disposeSession()
         disposePaging()
         disposeEffort()
+        disposeSwitch()
         offFixed()
         document.removeEventListener('keydown', handler, true)
+        document.removeEventListener('keydown', approvalHandler, true)
       }
     }, 'dsh-ya-simple-shortcuts: gap shortcuts')
   })

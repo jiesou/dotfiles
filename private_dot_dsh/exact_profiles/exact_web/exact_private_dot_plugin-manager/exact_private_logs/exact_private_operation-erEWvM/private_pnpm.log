@@ -1,0 +1,13 @@
+? Verifying lockfile against supply-chain policies (0/19 entries)...
+Progress: resolved 0, reused 1, downloaded 0, added 0
+✓ Lockfile passes supply-chain policies (19/19 entries in 1.9s)
+Packages: -15
+---------------
+Progress: resolved 0, reused 4, downloaded 0, added 0, done
+[WARN] Issues with peer dependencies found. Run "pnpm peers check" to list them.
+
+dependencies:
+- @local/dsh-focus-preset
+- dsh-tinyfish-search 0.21.0
+
+Done in 2s using pnpm v12.23.0
