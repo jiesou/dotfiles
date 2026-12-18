@@ -49,6 +49,12 @@ export default [
     prompt: "Bypassing security permissions is prohibited, stop and explain instead of working around it",
   },
   {
+    match: (v) => v.includes("flatpak") && v.includes("--user"),
+    reject: true,
+    prompt:
+      "Users must explicitly confirm before any `flatpak --user` operation. All Flatpak installs/updates on this machine must be system-wide (--system or default); never install to the user installation. If installing to --user seems necessary (e.g. an unsigned remote the system helper refuses), stop and request the user's permission instead of installing to --user. If user's confirmation is given, call the same command again.",
+  },
+  {
     match: (v) =>
       (wildcard("rm *")(v) || wildcard("\"rm *")(v) || wildcard("* rm *")(v) || wildcard("* -?-delete *")(v)) &&
       !wildcard("*/tmp/*")(v),
@@ -105,7 +111,7 @@ export default [
 1. uvx/npx 直接使用（高度优先）
 2. brew install（npm 没有的情况下优先）
 3. curl 一个静态链接二进制到 ~/.local/bin
-4. devcontainer 内处理
+4. devcontainer up/exec bash 内处理
 你也许应该派子任务去研究，这个软件可以以哪种方式安装
 不应 pip 或 npm i -g 或 dnf 或 apt 在主机 *全局* 安装任何东西（试都别想试）`,
   },

@@ -32,6 +32,14 @@ interface PromptRefresher {
     contexts: ContextEntry[];
   };
 }
+interface PromptSectionHost {
+  section(section: {
+    name: string;
+    order: number;
+    text: string;
+  }): () => void;
+  getSectionOrder(name: string): number;
+}
 /** The policy service's configured writable directories. */
 interface WritableRootsOwner {
   additionalWritableRoots?: readonly string[];
@@ -58,6 +66,7 @@ interface Host {
 declare const name = "dsh-sandbox-better";
 declare const inject: string[];
 declare const TOOL_NAME = "request_write_access";
+declare const REQUEST_GUIDANCE = "When a write is blocked by the sandbox and the target directory is outside the workspace, call the `request_write_access` tool with `path` set to that existing directory. Wait for approval, then retry the original command with unchanged arguments. Do not set `sandbox_permissions` to widen a call.";
 /** Expand `~`, anchor relative paths at the session workspace, and resolve symlinks. */
 declare function resolveDirectory(session: SessionLike, input: string): string;
 /** Writable directories that can actually be enforced; a missing one would reject the whole policy. */
@@ -72,6 +81,8 @@ declare function ignoreMissingRoots(policy: WritableRootsOwner): () => void;
  * so the strip has to sit on the refresh path the model input actually uses.
  */
 declare function stripRefreshedContexts(prompt: PromptRefresher): () => void;
+/** Put the request path in the system prompt; tool descriptions alone are missed by some models. */
+declare function registerRequestGuidance(prompt: PromptSectionHost): () => void;
 /** Register the request tool. */
 declare function registerRequestTool(host: Host): void;
 /**
@@ -85,4 +96,4 @@ declare const _default: {
   apply: typeof apply;
   inject: string[];
 };
-export { Host, SessionLike, TOOL_NAME, apply, _default as default, ignoreMissingRoots, inject, name, reachableDirectories, registerRequestTool, resolveDirectory, stripRefreshedContexts };
+export { Host, REQUEST_GUIDANCE, SessionLike, TOOL_NAME, apply, _default as default, ignoreMissingRoots, inject, name, reachableDirectories, registerRequestGuidance, registerRequestTool, resolveDirectory, stripRefreshedContexts };

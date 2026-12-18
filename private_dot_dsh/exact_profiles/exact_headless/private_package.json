@@ -3,7 +3,6 @@
   "private": true,
   "dependencies": {
     "@bill9109/dsh-web-ui-notify": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-web-ui-notify",
-    "@dsh-external/dsh-mobile": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-mobile",
     "@jiesou/dsh-cline-free-provider": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-cline-free-provider",
     "@jiesou/dsh-commandcode-go-provider": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-commandcode-go-provider",
     "@jiesou/dsh-focus-preset": "link:/var/home/chen/.dsh/profiles/web/plugins/dsh-focus-preset",
@@ -36,9 +35,10 @@
         "dsh-ya-simple-shortcuts",
         "@jiesou/dsh-stream-rules",
         "@deepseek-ai/dsh-experimental-session-titles-bundle",
-        "dsh-status-rotator",
         "@deepseek-ai/dsh-experimental-inspector-profile",
-        "dsh-tinyfish-search"
+        "dsh-tinyfish-search",
+        "@deepseek-ai/dsh-session-auto-resume",
+        "@deepseek-ai/dsh-experimental-forge-bundle"
       ]
     }
   },

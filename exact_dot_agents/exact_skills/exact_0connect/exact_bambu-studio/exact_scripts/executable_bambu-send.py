@@ -13,6 +13,7 @@ import time
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
+import ipaddress
 from pathlib import Path
 
 import bambulabs_api as bl
@@ -63,6 +64,53 @@ def _read_exact(sock, n):
             raise EOFError(f"EOF after {len(buf)}/{n} bytes")
         buf.extend(chunk)
     return bytes(buf)
+
+
+def _is_ip(value) -> bool:
+    try:
+        ipaddress.ip_address(str(value))
+        return True
+    except ValueError:
+        return False
+
+
+def cloud_devices(target_serial=None):
+    if not NET_CONF.exists():
+        return []
+    try:
+        dec = AES.new(NET_CONF_KEY, AES.MODE_ECB).decrypt(NET_CONF.read_bytes()).decode("utf-8", errors="replace")
+        user = json.JSONDecoder().raw_decode(dec)[0].get("user", {})
+        uid, token = str(user.get("user_id", "")), user.get("token", "")
+        if not uid or not token:
+            return []
+        req = urllib.request.Request(
+            f"{CN_API}/v1/iot-service/api/user/bind",
+            headers={"Authorization": f"Bearer {token}", "User-Agent": "BambuStudio/02.09.02.62"},
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            devs = json.loads(resp.read()).get("devices", [])
+        return [d for d in devs if d.get("dev_id") == target_serial] if target_serial else devs
+    except Exception as e:
+        print(f"[cloud query failed: {e}]", file=sys.stderr)
+        return []
+
+
+def list_devices(args):
+    conf = json.loads(CONF.read_text(encoding="utf-8", errors="replace")) if CONF.exists() else {}
+    codes = conf.get("access_code") or {}
+    ips = conf.get("user_access_dev_ip") or {}
+    for d in cloud_devices(args.serial):
+        serial = d.get("dev_id")
+        ip = ips.get(serial)
+        ip_txt = ip if _is_ip(ip) else "--ip required (LAN IP not in BambuStudio.conf)"
+        print(f"{serial} [cloud] name={d.get('name') or '-'} online={d.get('online')} "
+              f"status={d.get('print_status')} ip={ip_txt}")
+    for serial, code in codes.items():
+        if args.serial and serial != args.serial:
+            continue
+        ip = ips.get(serial)
+        ip_txt = ip if _is_ip(ip) else "--ip required (LAN IP not in BambuStudio.conf)"
+        print(f"{serial} [LAN saved] access_code={'yes' if code else 'NO'} ip={ip_txt}")
 
 
 def capture_camera(ip, code, out_path):
@@ -160,6 +208,8 @@ def main():
 
     sub.add_parser("status", parents=[common],
                    help="query LAN status (with --ip) or CN Cloud + saved printers (without --ip)")
+    sub.add_parser("list", parents=[common],
+                   help="list saved printers and CN Cloud devices (read-only; no MQTT/print)")
 
     cam = sub.add_parser("camera", parents=[common], help="capture LAN port 6000 JPEG snapshot")
     cam.add_argument("out", nargs="?", default="/tmp/bambu_cam.jpg", help="output JPEG path")
@@ -177,6 +227,9 @@ def main():
     pr.add_argument("--no-vibration-cali", action="store_true", help="skip pre-print vibration check")
 
     args = ap.parse_args()
+    if args.cmd == "list":
+        list_devices(args)
+        return
     if args.cmd == "status" and not args.ip:
         cloud_status(args.serial)
         return

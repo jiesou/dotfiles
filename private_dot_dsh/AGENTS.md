@@ -17,8 +17,8 @@
 **代码美学：不 overengineered**
 - 分步迭代，优先 edit，少用 write；改动越小越好
 - 信框架默认值，不造自己的配置 override
-- 默认不写注释，默认不把中文写进代码
-- 分点直接列清，不用/少用 Markdown 表格
+- 默认不写注释，默认不把中文字符串写进代码
+- 分点用多级标题直接列清，不用或少用 Markdown 表格
 
 > 我们是推理服务提供商，推理成本很低，不要吝惜真实 API 测试。
 > Code is cheap, show me your deliverables
@@ -37,7 +37,6 @@ prompt 直接写「请 load <skill>」，并要求它也需要严格认真遵循
 ## STRICT Boundaries
 
 - 每次 commit / create pr 以及发布公开内容前，总是需要用户再次明确确认，授权两次不代表第三次自动发
-- 偏好使用 `devcontainer`。通过 tmux + `devcontainer up/exec bash` 来进入环境
 - 长程事务普通 bash tool 不能直接实现，需要 tmux。长程事务包括：
   - 交互式操作，如：一切 SSH 操作
   - 后台运行，如： dev server
@@ -47,7 +46,6 @@ prompt 直接写「请 load <skill>」，并要求它也需要严格认真遵循
 
 ## HELPFUL Notes
 
-- 输出中，直接说“要做什么”，而不要说“不能做什么”
 - 无权限可直接访问的目录：
   - 工作涉及的杂项数据文档：workdir 或当前 workspace（时常被清）
   - 临时浏览/浅克隆：/tmp/agents（随时被清）

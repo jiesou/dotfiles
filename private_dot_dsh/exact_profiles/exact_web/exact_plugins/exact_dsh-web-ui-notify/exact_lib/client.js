@@ -692,6 +692,7 @@ window.__ModuleLoader__.load({
 			"locale",
 			"uiConversation",
 			"uiSession",
+			"uiSession.sessionStatus",
 			"uiWorkspace"
 		];
 		/**

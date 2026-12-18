@@ -23,6 +23,7 @@ interface ToolRunContextLike {
 
 interface ToolArgs {
   readonly path?: string
+  readonly input?: { readonly path?: string }
 }
 
 interface ApprovalRequest {
@@ -63,6 +64,11 @@ interface PromptRefresher {
   ): { contexts: ContextEntry[] }
 }
 
+interface PromptSectionHost {
+  section(section: { name: string; order: number; text: string }): () => void
+  getSectionOrder(name: string): number
+}
+
 /** The policy service's configured writable directories. */
 interface WritableRootsOwner {
   additionalWritableRoots?: readonly string[]
@@ -84,6 +90,8 @@ export const name = 'dsh-sandbox-better'
 export const inject = ['tools', 'sandboxPolicy']
 
 export const TOOL_NAME = 'request_write_access'
+
+export const REQUEST_GUIDANCE = 'When a write is blocked by the sandbox and the target directory is outside the workspace, call the `request_write_access` tool with `path` set to that existing directory. Wait for approval, then retry the original command with unchanged arguments. Do not set `sandbox_permissions` to widen a call.'
 
 function resolveMode(ctx: Context, session: unknown): string {
   try {
@@ -167,16 +175,27 @@ export function stripRefreshedContexts(prompt: PromptRefresher): () => void {
   }
 }
 
+/** Put the request path in the system prompt; tool descriptions alone are missed by some models. */
+export function registerRequestGuidance(prompt: PromptSectionHost): () => void {
+  return prompt.section({
+    name: 'tool:request_write_access',
+    order: prompt.getSectionOrder('TOOL_BASH') - 10,
+    text: REQUEST_GUIDANCE,
+  })
+}
+
 function toolDefinition(host: Host): unknown {
   return {
     name: TOOL_NAME,
-    description: 'Call this after "file access denied", then retry command. '
-      + 'The request will asks the user for approval. '
-      + 'Under workspace-write mode, everything else is read-only, so use this to precisely obtain write access. ',
+    description: 'Request session-scoped write access to a directory when the sandbox blocks a write. The user is asked to approve; after approval, retry the original command. Do not set sandbox_permissions or switch to full access.',
     parameters: {
-      path: {
-        type: 'string',
-        description: 'Directory, absolute or relative to the workspace.',
+      type: 'object',
+      required: ['path'],
+      properties: {
+        path: {
+          type: 'string',
+          description: 'Existing directory to unlock: absolute, ~-prefixed, or relative to the session workspace.',
+        },
       },
     },
     output: {
@@ -196,7 +215,9 @@ function toolDefinition(host: Host): unknown {
     async execute(args: ToolArgs, exec: ToolRunContextLike) {
       const agent = exec.agent
       if (agent === undefined) throw new Error(`${TOOL_NAME}: this call has no session to request access for`)
-      const path = args.path?.trim() ?? ''
+      const path = [args.path, args.input?.path]
+        .find((value): value is string => typeof value === 'string' && value.trim() !== '')
+        ?.trim() ?? ''
       if (path === '') throw new Error(`${TOOL_NAME}: path is required`)
       const dir = resolveDirectory(agent.session, path)
       const approval = host.approval
@@ -266,9 +287,17 @@ export function apply(ctx: Context): void {
     'sandbox-better: reachable writable directories',
   )
   ctx.inject(['systemPrompt'], (scope) => {
+    const prompt = scope.get('systemPrompt') as PromptRefresher & PromptSectionHost
     scope.effect(
-      () => stripRefreshedContexts(scope.get('systemPrompt') as PromptRefresher),
-      'sandbox-better: trimmed policy context',
+      () => {
+        const restore = stripRefreshedContexts(prompt)
+        const removeSection = registerRequestGuidance(prompt)
+        return () => {
+          removeSection()
+          restore()
+        }
+      },
+      'sandbox-better: trimmed policy context and request guidance',
     )
   })
   on('tools/pre-execute', (exec, next) => {

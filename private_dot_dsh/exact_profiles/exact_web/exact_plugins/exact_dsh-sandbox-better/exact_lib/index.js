@@ -122,6 +122,7 @@ function normalizePermissionArgs(name, raw, mode) {
 const name = "dsh-sandbox-better";
 const inject = ["tools", "sandboxPolicy"];
 const TOOL_NAME = "request_write_access";
+const REQUEST_GUIDANCE = "When a write is blocked by the sandbox and the target directory is outside the workspace, call the `request_write_access` tool with `path` set to that existing directory. Wait for approval, then retry the original command with unchanged arguments. Do not set `sandbox_permissions` to widen a call.";
 function resolveMode(ctx, session) {
 	try {
 		if (session === void 0) return "workspace-write";
@@ -193,14 +194,26 @@ function stripRefreshedContexts(prompt) {
 		if (prompt.refreshContext === patched) prompt.refreshContext = original;
 	};
 }
+/** Put the request path in the system prompt; tool descriptions alone are missed by some models. */
+function registerRequestGuidance(prompt) {
+	return prompt.section({
+		name: "tool:request_write_access",
+		order: prompt.getSectionOrder("TOOL_BASH") - 10,
+		text: REQUEST_GUIDANCE
+	});
+}
 function toolDefinition(host) {
 	return {
 		name: TOOL_NAME,
-		description: "Call this after \"file access denied\", then retry command. The request will asks the user for approval. Under workspace-write mode, everything else is read-only, so use this to precisely obtain write access. ",
-		parameters: { path: {
-			type: "string",
-			description: "Directory, absolute or relative to the workspace."
-		} },
+		description: "Request session-scoped write access to a directory when the sandbox blocks a write. The user is asked to approve; after approval, retry the original command. Do not set sandbox_permissions or switch to full access.",
+		parameters: {
+			type: "object",
+			required: ["path"],
+			properties: { path: {
+				type: "string",
+				description: "Existing directory to unlock: absolute, ~-prefixed, or relative to the session workspace."
+			} }
+		},
 		output: {
 			schema: {
 				type: "object",
@@ -216,7 +229,7 @@ function toolDefinition(host) {
 		async execute(args, exec) {
 			const agent = exec.agent;
 			if (agent === void 0) throw new Error(`${TOOL_NAME}: this call has no session to request access for`);
-			const path = args.path?.trim() ?? "";
+			const path = [args.path, args.input?.path].find((value) => typeof value === "string" && value.trim() !== "")?.trim() ?? "";
 			if (path === "") throw new Error(`${TOOL_NAME}: path is required`);
 			const dir = resolveDirectory(agent.session, path);
 			const approval = host.approval;
@@ -276,7 +289,15 @@ function apply(ctx) {
 	});
 	ctx.effect(() => ignoreMissingRoots(ctx.get("sandboxPolicy")), "sandbox-better: reachable writable directories");
 	ctx.inject(["systemPrompt"], (scope) => {
-		scope.effect(() => stripRefreshedContexts(scope.get("systemPrompt")), "sandbox-better: trimmed policy context");
+		const prompt = scope.get("systemPrompt");
+		scope.effect(() => {
+			const restore = stripRefreshedContexts(prompt);
+			const removeSection = registerRequestGuidance(prompt);
+			return () => {
+				removeSection();
+				restore();
+			};
+		}, "sandbox-better: trimmed policy context and request guidance");
 	});
 	on("tools/pre-execute", (exec, next) => {
 		try {
@@ -291,4 +312,4 @@ var src_default = {
 	apply,
 	inject
 };
-export { TOOL_NAME, apply, src_default as default, ignoreMissingRoots, inject, name, reachableDirectories, registerRequestTool, resolveDirectory, stripRefreshedContexts };
+export { REQUEST_GUIDANCE, TOOL_NAME, apply, src_default as default, ignoreMissingRoots, inject, name, reachableDirectories, registerRequestGuidance, registerRequestTool, resolveDirectory, stripRefreshedContexts };

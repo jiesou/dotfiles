@@ -270,6 +270,7 @@ async function bench(
   ctx.provide('sessions', sessions as unknown as ISessions)
   const uiSession = options.uiSession ?? scriptedUiSession()
   ctx.provide('uiSession', uiSession as never)
+  ctx.provide('uiSession.sessionStatus', (uiSession as { sessionStatus: unknown }).sessionStatus as never)
   const openSession = vi.fn()
   ctx.provide('uiWorkspace', { openSession } as never)
   const chats = new Map<string, ReturnType<typeof scriptedChat>>()
@@ -334,7 +335,7 @@ afterEach(() => {
 
 describe('apply', () => {
   it('declares the services it binds', () => {
-    expect(inject).toEqual(['slots', 'sessions', 'locale', 'uiConversation', 'uiSession', 'uiWorkspace'])
+    expect(inject).toEqual(['slots', 'sessions', 'locale', 'uiConversation', 'uiSession', 'uiSession.sessionStatus', 'uiWorkspace'])
   })
 
   it('registers the settings row through deferral once the hole is declared', async () => {

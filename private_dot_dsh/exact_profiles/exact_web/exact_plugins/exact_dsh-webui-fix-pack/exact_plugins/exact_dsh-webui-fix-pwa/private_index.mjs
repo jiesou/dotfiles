@@ -121,8 +121,10 @@ function relaxAuthCookie(headers) {
 // opaque initiator, so a SameSite=Strict session cookie is withheld (crbug
 // 40061152 keeps it that way on purpose). Lax still rides top-level GET, which is
 // the start_url request, and /api keeps its Host/Origin/Sec-Fetch-Site fence.
-// Scoped to the one response this call owns — no prototype, no disk.
-function withLaxSessionCookie(res, run) {
+// Scoped to the one response this call owns — no prototype, no disk. The wrap
+// is held until `run` settles: token minting answers after an async ledger
+// check, so restoring in a synchronous finally would miss that writeHead.
+async function withLaxSessionCookie(res, run) {
   const writeHead = res.writeHead
   res.writeHead = function (...args) {
     const at = args.findIndex((arg) => arg !== null && typeof arg === 'object' && !Array.isArray(arg))
@@ -130,33 +132,72 @@ function withLaxSessionCookie(res, run) {
     return writeHead.apply(this, args)
   }
   try {
-    return run()
+    return await run()
   } finally {
     res.writeHead = writeHead
   }
 }
 
-function relaxBrowserSession(ctx) {
-  const auth = ctx.connection.browserAuth
-  const original = auth.authorizeIndex
-  auth.authorizeIndex = function authorizeIndex(req, res) {
-    return withLaxSessionCookie(res, () => original.call(this, req, res))
-  }
-  return () => {
-    delete auth.authorizeIndex
+// RC moved token minting into the authentication-token provider, whose
+// webserver/request listener answers ?token itself and never calls next().
+// Registered with prepend it runs outermost in the waterfall despite profile
+// composition order, so its wrap is in place before that listener mints.
+// The gate mirrors the provider's own: root path carrying a token query.
+function isTokenExchange(req) {
+  try {
+    const url = new URL(req.url ?? '/', 'http://dsh.invalid')
+    return url.pathname === '/' && url.searchParams.has('token')
+  } catch {
+    return false
   }
 }
 
+// A launcher (TWA/WebAPK) top-level navigation carries an opaque cross-site
+// initiator: Sec-Fetch-Site: cross-site and/or an Origin that is not this
+// authority (null, android-app://...). The connection source fence refuses
+// both markers on every route — including anonymous ones — so the installed
+// PWA entry always lands on 403 while a same-origin browser tab works.
+// Normalize those markers away for the entry paths only, before the fence
+// (webserver/authorize at dispatch) reads them; the Host fence still binds,
+// and '/' still requires a valid cookie/token downstream.
+function isPwaEntryRequest(req) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false
+  try {
+    const { pathname } = new URL(req.url ?? '/', 'http://dsh.invalid')
+    return pathname === '/' || pathname === '/manifest.webmanifest' || pathname === ICON_PATH
+  } catch {
+    return false
+  }
+}
+
+function relaxPwaEntryHeaders(req) {
+  const headers = req.headers
+  if (!headers || typeof headers !== 'object') return
+  if (headers['sec-fetch-site'] === 'cross-site') delete headers['sec-fetch-site']
+  const origin = headers.origin
+  if (typeof origin === 'string') {
+    const host = headers.host
+    if (origin !== `http://${host}` && origin !== `https://${host}`) delete headers.origin
+  }
+}
+
+function relaxTokenMintCookie(scope) {
+  scope.on('webserver/request', async (req, res, next) => {
+    if (isPwaEntryRequest(req)) relaxPwaEntryHeaders(req)
+    if (!isTokenExchange(req)) return next()
+    return withLaxSessionCookie(res, () => next())
+  }, { prepend: true })
+}
+
 export const name = '@jiesou/dsh-webui-fix-pwa'
-export const inject = ['webServer', 'connection']
+export const inject = ['webServer']
 
 export function apply(ctx) {
   const base = manifestBase()
   const icon = pwaIconSvg()
-  ctx.effect(
-    () => relaxBrowserSession(ctx),
-    'dsh-webui-fix-pwa: Lax browser-session cookie',
-  )
+  ctx.inject(['webServer'], (scope) => {
+    relaxTokenMintCookie(scope)
+  })
   ctx.effect(
     () => ctx.webServer.tapIndex(injectStandaloneHead),
     'dsh-webui-fix-pwa: iOS standalone head injection',
@@ -165,6 +206,7 @@ export function apply(ctx) {
     () => ctx.webServer.register({
       kind: 'exact',
       path: '/manifest.webmanifest',
+      auth: 'anonymous',
       handler: serveManifest(tokens, base, icon),
     }),
     'dsh-webui-fix-pwa: patched manifest route',
@@ -174,6 +216,7 @@ export function apply(ctx) {
       () => ctx.webServer.register({
         kind: 'exact',
         path: ICON_PATH,
+        auth: 'anonymous',
         handler: serveIcon(icon),
       }),
       'dsh-webui-fix-pwa: PWA icon route',

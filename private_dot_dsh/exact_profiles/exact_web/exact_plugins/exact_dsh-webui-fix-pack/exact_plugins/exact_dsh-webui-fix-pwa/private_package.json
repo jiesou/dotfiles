@@ -1,6 +1,6 @@
 {
   "name": "@jiesou/dsh-webui-fix-pwa",
-  "version": "0.3.6",
+  "version": "0.3.8",
   "type": "module",
   "description": "PWA mode fix for the DSH Web UI: a launcher-reachable session cookie, standalone display, manifest colours matching the resolved scheme, and the iOS standalone head tags upstream omits.",
   "license": "MIT",

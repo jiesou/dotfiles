@@ -7,7 +7,14 @@ window.__ModuleLoader__.load({
     var DEADLINE_REASON_PREFIX = 'dsh-timeout:'
 
     function rejectButton(card) {
-      return card.querySelector('[data-approval-scroll] + div > button:first-child')
+      // dsh 0.3 ApprovalCard: the scroll body is followed by the action row,
+      // whose last child is the actions container; its first button rejects.
+      var scroll = card.querySelector('[data-approval-scroll]')
+      if (!scroll) return null
+      var row = scroll.nextElementSibling
+      if (!row) return null
+      var actions = row.lastElementChild
+      return actions ? actions.querySelector(':scope > button') : null
     }
 
     function deadlineOf(card) {

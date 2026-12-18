@@ -60,6 +60,9 @@ import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 // (`approval` / `question`+`plan-review`) into SessionPendingInteractionMap.
 import type {} from '@deepseek-ai/dsh-client-ui-approval/client'
 import type {} from '@deepseek-ai/dsh-client-ui-user-questions/client'
+// Type-only: pulls `ctx.uiSession.sessionStatus` (UiSessionService augmentation)
+// from the session-status package it moved to in dsh 0.2.2-rc.2.
+import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import { NotificationSettingsRow } from './NotificationSettingsRow.tsx'
 import { en, NS, zh, type NotifyKey } from './locales.ts'
 import {
@@ -188,7 +191,7 @@ function turnFactsOf(reason: TurnEndReason | undefined): TurnEndFacts | undefine
 /** Required services: the settings slots registry, session domain, locale, and the
  * UI session/conversation faces that carry the unified session status and the
  * chat snapshot sources. */
-export const inject = ['slots', 'sessions', 'locale', 'uiConversation', 'uiSession', 'uiWorkspace']
+export const inject = ['slots', 'sessions', 'locale', 'uiConversation', 'uiSession', 'uiSession.sessionStatus', 'uiWorkspace']
 
 /**
  * Client plugin body: register the `web-ui-notify` dictionaries, subscribe to

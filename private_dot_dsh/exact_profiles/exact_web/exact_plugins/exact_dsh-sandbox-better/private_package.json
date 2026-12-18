@@ -1,6 +1,6 @@
 {
   "name": "dsh-sandbox-better",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "DSH bundle: the model's request_write_access tool, session-scoped writable directories, and tolerant sandbox arguments.",
   "license": "MIT",

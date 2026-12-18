@@ -13,6 +13,14 @@ window.__ModuleLoader__.load({
 			"uiWorkspace",
 			"workspaces"
 		];
+		const DEEPSEEK_MODEL = {
+			provider: "magpie",
+			model: "auto/deepseek-v4.1-flash"
+		};
+		const ASTRA_MODEL = {
+			provider: "magpie-responses",
+			model: "auto/gpt-6.3-astra"
+		};
 		const COMPOSER_INPUT_SELECTOR = [
 			"[data-composer-input]",
 			"[data-input-scroll] textarea",
@@ -22,6 +30,8 @@ window.__ModuleLoader__.load({
 		].join(", ");
 		const ACCESS_MODE_ARIA_PREFIXES = ["访问模式", "Access mode"];
 		const APPROVAL_CARD_SELECTOR = "[data-approval-key]";
+		const QUESTION_CARD_SELECTOR = "[data-question-key]";
+		const QUESTION_OPTION_SELECTOR = "[data-option-row] button[role=\"radio\"], [data-option-row] button[role=\"checkbox\"]";
 		/** Surfaces that own Enter/Escape themselves: a text field, a menu, a modal. */
 		const APPROVAL_KEY_EXCLUSIONS = [
 			"input, textarea, select, [contenteditable=\"true\"], [contenteditable=\"\"]",
@@ -40,8 +50,8 @@ window.__ModuleLoader__.load({
 			return flat;
 		}
 		function cycleEffort(scope, direction) {
-			const sessionId = scope.sessions.list.getSnapshot().current;
-			if (sessionId === void 0 || sessionId === null) return;
+			const sessionId = currentSessionId(scope);
+			if (sessionId === void 0) return;
 			let directory;
 			try {
 				if (scope.modelDirectories === void 0) return;
@@ -67,39 +77,190 @@ window.__ModuleLoader__.load({
 				directory.select(selection).catch(() => {});
 			} catch {}
 		}
-		function visibleSessionIds(scope) {
-			const snapshot = scope.sessions.list.getSnapshot();
-			const archived = new Set(scope.workspaces?.list.getSnapshot().archivedSessionIds ?? []);
-			const listed = Array.from(document.querySelectorAll("[data-row-key^=\"session:\"]")).map((row) => (row.dataset.rowKey ?? "").slice(8)).filter((id) => !archived.has(id));
-			if (listed.length > 0) return listed;
-			const current = currentSessionId(snapshot);
-			return (snapshot.ids ?? []).filter((id) => {
-				const row = snapshot.byId?.[id];
-				if (row === void 0 || row.origin === "subagent" || archived.has(id)) return false;
-				return row.blank !== true || id === current;
-			});
+		function modelEfforts(groups, target) {
+			return ((groups?.find((item) => item.id === target.provider))?.models?.find((item) => item.id === target.model))?.reasoning?.efforts ?? [];
 		}
-		function currentSessionId(snapshot) {
-			return Object.values(snapshot.byId ?? {}).find((row) => (row.retainedBy?.mainView ?? 0) > 0)?.id ?? snapshot.current ?? void 0;
-		}
-		function switchSession(scope, direction) {
-			if (scope.uiWorkspace === void 0) return false;
-			const ids = visibleSessionIds(scope);
-			if (ids.length === 0) return false;
-			const current = currentSessionId(scope.sessions.list.getSnapshot());
-			const at = current === void 0 ? -1 : ids.indexOf(current);
-			const target = ids[at < 0 ? direction < 0 ? ids.length - 1 : 0 : (at + direction + ids.length) % ids.length];
-			if (target === void 0 || target === current) return false;
+		function selectModel(scope, target) {
+			const sessionId = currentSessionId(scope);
+			if (sessionId === void 0) return;
 			try {
+				if (scope.modelDirectories === void 0) return;
+				const directory = scope.modelDirectories.directoryFor(sessionId);
+				const snapshot = directory.store.getSnapshot();
+				const current = snapshot.current;
+				if (current?.provider === target.provider && current.model === target.model) return;
+				const effort = current?.reasoningEffort;
+				const carries = effort !== void 0 && modelEfforts(snapshot.groups, target).some((item) => item.id === effort);
+				directory.select(carries ? {
+					...target,
+					reasoningEffort: effort
+				} : target).catch(() => {});
+			} catch {}
+		}
+		function currentSessionId(scope) {
+			const snapshot = scope.sessions.list.getSnapshot();
+			const byId = snapshot.byId ?? {};
+			let row = Object.values(byId).find((item) => (item.retainedBy?.mainView ?? 0) > 0);
+			const seen = /* @__PURE__ */ new Set();
+			while (row !== void 0 && (row.origin === "subagent" || row.origin === "side") && row.parentId !== void 0 && !seen.has(row.id)) {
+				seen.add(row.id);
+				row = byId[row.parentId];
+			}
+			return row?.id ?? snapshot.current ?? void 0;
+		}
+		/**
+		* The Session the shortcut is logically standing on, including a Session it
+		* just opened whose main-view retention has not reached the snapshot yet, so
+		* fast held-key repeats advance from the landing row instead of the old one.
+		*/
+		const PENDING_OPEN_TTL_MS = 2500;
+		let pendingOpen;
+		function standingSessionId(scope) {
+			const snapshot = currentSessionId(scope);
+			if (pendingOpen !== void 0) {
+				if (snapshot !== pendingOpen.observed || Date.now() - pendingOpen.since > PENDING_OPEN_TTL_MS) pendingOpen = void 0;
+				else return pendingOpen.to;
+			}
+			return snapshot;
+		}
+		function isShown(row) {
+			return !row.hasAttribute("hidden") && row.getClientRects().length > 0;
+		}
+		/** Rendered sidebar trees: visible Project headers and Session rows in DOM order. */
+		function sidebarTrees() {
+			const trees = [];
+			for (const tree of document.querySelectorAll("[role=\"tree\"]")) {
+				const projects = [];
+				const rows = [];
+				let current;
+				for (const row of tree.querySelectorAll("[data-row-key]")) {
+					if (!isShown(row)) continue;
+					const rowKey = row.dataset.rowKey ?? "";
+					if (rowKey.startsWith("workspace:")) {
+						const key = rowKey.slice(10);
+						if (projects.some((project) => project.key === key)) {
+							current = void 0;
+							continue;
+						}
+						current = {
+							key,
+							sessions: []
+						};
+						projects.push(current);
+					} else if (rowKey.startsWith("session:")) {
+						const id = rowKey.slice(8);
+						if (rows.includes(id)) continue;
+						rows.push(id);
+						current?.sessions.push(id);
+					}
+				}
+				if (rows.length > 0) trees.push({
+					projects,
+					rows
+				});
+			}
+			return trees;
+		}
+		/** The sidebar's rendered tree; a Project list when grouped, else a flat list. */
+		function sidebarTree() {
+			const trees = sidebarTrees();
+			return trees.find((tree) => tree.projects.length > 0) ?? trees[0];
+		}
+		function projectKeyOf(scope, sessionId) {
+			return (scope.workspaces?.list.getSnapshot().items ?? []).find((workspace) => workspace.sessionIds.includes(sessionId))?.workspaceId ?? "";
+		}
+		function openSession(scope, target, current) {
+			if (scope.uiWorkspace === void 0 || target === current) return false;
+			try {
+				pendingOpen = {
+					observed: currentSessionId(scope),
+					to: target,
+					since: Date.now()
+				};
 				scope.uiWorkspace.openSession(target);
 				return true;
 			} catch {
+				pendingOpen = void 0;
 				return false;
 			}
+		}
+		function switchProject(scope, direction) {
+			const tree = sidebarTree();
+			if (tree === void 0) return false;
+			if (tree.projects.length === 0) return stepVisibleSession(scope, tree, direction);
+			const stops = tree.projects.map((project, at) => ({
+				at,
+				project
+			})).filter((entry) => entry.project.sessions.length > 0);
+			if (stops.length === 0) return false;
+			const current = standingSessionId(scope);
+			let from = tree.projects.findIndex((project) => current !== void 0 && project.sessions.includes(current));
+			if (from < 0 && current !== void 0) {
+				const key = projectKeyOf(scope, current);
+				from = tree.projects.findIndex((project) => project.key === key);
+			}
+			const target = (from < 0 ? direction > 0 ? stops[0] : stops[stops.length - 1] : direction > 0 ? stops.find((entry) => entry.at > from) : [...stops].reverse().find((entry) => entry.at < from))?.project.sessions[0];
+			return target === void 0 ? false : openSession(scope, target, current);
+		}
+		function stepVisibleSession(scope, tree, direction) {
+			const current = standingSessionId(scope);
+			if (current === void 0) return false;
+			const at = tree.rows.indexOf(current);
+			if (at < 0) return false;
+			const target = tree.rows[at + direction];
+			return target === void 0 ? false : openSession(scope, target, current);
 		}
 		function approvalCard() {
 			const cards = document.querySelectorAll(APPROVAL_CARD_SELECTOR);
 			return cards.item(cards.length - 1);
+		}
+		function questionCard() {
+			const cards = document.querySelectorAll(QUESTION_CARD_SELECTOR);
+			return cards.item(cards.length - 1);
+		}
+		function questionSubmit(card) {
+			return Array.from(card.querySelectorAll("button")).filter((button) => !button.disabled && button.getAttribute("aria-haspopup") === null).find((button) => {
+				const role = button.getAttribute("role");
+				return role !== "radio" && role !== "checkbox" && button.closest("[data-option-row]") === null && /^(\u63d0\u4ea4|\u786e\u8ba4|\u4e0b\u4e00\u9898|submit|next|continue)/i.test(button.textContent?.trim() ?? "");
+			}) ?? null;
+		}
+		function questionTargets(card) {
+			const options = Array.from(card.querySelectorAll(QUESTION_OPTION_SELECTOR)).filter((button) => !button.hasAttribute("disabled"));
+			const submit = questionSubmit(card);
+			return submit === null ? options : [...options, submit];
+		}
+		function stepQuestion(card, direction) {
+			const targets = questionTargets(card);
+			if (targets.length === 0) return false;
+			const active = document.activeElement instanceof Element ? document.activeElement : null;
+			const at = active === null ? -1 : targets.indexOf(active);
+			const next = at < 0 ? direction > 0 ? targets[0] : targets[targets.length - 1] : targets[at + direction];
+			if (next === void 0 || next === active) return false;
+			next.focus();
+			return true;
+		}
+		function onQuestionKeyDown(event) {
+			if (event.isComposing || event.keyCode === 229 || event.defaultPrevented || event.repeat) return;
+			if (event.key !== "Enter" && event.key !== " ") return;
+			const card = questionCard();
+			if (card === null || card.getAttribute("aria-busy") === "true") return;
+			const target = event.target instanceof Element ? event.target : null;
+			if (target !== null && target.closest("textarea, [contenteditable=\"true\"]") !== null) return;
+			const active = document.activeElement;
+			if (!(active instanceof HTMLElement) || !card.contains(active) || active.hasAttribute("disabled")) return;
+			if (event.shiftKey) {
+				const option = active.closest(QUESTION_OPTION_SELECTOR);
+				if (option === null) return;
+				event.preventDefault();
+				event.stopPropagation();
+				option.click();
+				return;
+			}
+			const choice = questionSubmit(card) ?? active.closest("button");
+			if (choice === null) return;
+			event.preventDefault();
+			event.stopPropagation();
+			choice.click();
 		}
 		/**
 		* The official card answers Enter/Escape only from a keydown its own root
@@ -212,6 +373,59 @@ window.__ModuleLoader__.load({
 		function isControlOnly(gesture) {
 			return gesture.control && !gesture.alt && !gesture.shift && !gesture.meta;
 		}
+		function isModelGesture(gesture, code) {
+			return gesture.code === code && gesture.control && gesture.alt && gesture.shift && !gesture.meta;
+		}
+		function composerInput() {
+			return document.querySelector(COMPOSER_INPUT_SELECTOR);
+		}
+		function composerEmpty() {
+			const input = composerInput();
+			if (input === null) return false;
+			if (input instanceof HTMLTextAreaElement) return input.value.trim().length === 0;
+			return (input.textContent ?? "").trim().length === 0;
+		}
+		function toggleLatestStepProcess() {
+			const groups = document.querySelectorAll("[data-step-process]");
+			const latest = groups.item(groups.length - 1);
+			if (latest === null) return false;
+			const button = latest.querySelector("button[aria-expanded][data-process-activity]");
+			if (button === null) return false;
+			button.click();
+			return true;
+		}
+		function focusComposer() {
+			if (approvalCard() !== null || questionCard() !== null) return false;
+			for (const input of document.querySelectorAll(COMPOSER_INPUT_SELECTOR)) {
+				if (input.getAttribute("contenteditable") !== "true") continue;
+				if (input.closest("[data-composer-card]") === null) continue;
+				try {
+					input.focus({ preventScroll: true });
+				} catch {
+					return false;
+				}
+				return document.activeElement === input;
+			}
+			return false;
+		}
+		function isEditableTarget(target) {
+			return (target instanceof Element ? target : document.activeElement instanceof Element ? document.activeElement : null)?.closest("input, textarea, select, [contenteditable=\"true\"], [contenteditable=\"\"]") != null;
+		}
+		function onCtrlEnterToggle(event) {
+			if (event.key !== "Enter" || !event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+			if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
+			if (!isEditableTarget(event.target)) {
+				event.preventDefault();
+				event.stopPropagation();
+				if (!event.repeat) focusComposer();
+				return;
+			}
+			if (event.repeat || !composerEmpty()) return;
+			if (toggleLatestStepProcess()) {
+				event.preventDefault();
+				event.stopPropagation();
+			}
+		}
 		function startSession(scope) {
 			if (scope.uiWorkspace === void 0) return false;
 			try {
@@ -228,15 +442,86 @@ window.__ModuleLoader__.load({
 				calls: 0
 			});
 		}
+		/**
+		* Tap and hold share Ctrl+↑/↓: a press released before HOLD_DELAY_MS is a
+		* tap and jumps to the adjacent Project's first visible Session; holding
+		* steps one visible Session row at HOLD_STEP_INTERVAL_MS without a Project
+		* jump first. Timer-driven because OS key repeat is both late and too fast
+		* to stop on one row.
+		*/
+		const HOLD_DELAY_MS = 300;
+		const HOLD_STEP_INTERVAL_MS = 300;
+		let holdPress;
+		function stopHold() {
+			if (holdPress === void 0) return;
+			if (holdPress.delay !== void 0) clearTimeout(holdPress.delay);
+			if (holdPress.repeat !== void 0) clearInterval(holdPress.repeat);
+			holdPress = void 0;
+		}
+		function stepHeldSession(scope, direction) {
+			const tree = sidebarTree();
+			if (tree !== void 0) stepVisibleSession(scope, tree, direction);
+		}
+		function startHold(scope, code, direction) {
+			stopHold();
+			const press = {
+				code,
+				direction,
+				delay: void 0,
+				repeat: void 0,
+				stepping: false,
+				held: false
+			};
+			holdPress = press;
+			press.delay = setTimeout(() => {
+				press.delay = void 0;
+				if (holdPress !== press) return;
+				press.stepping = true;
+				stepHeldSession(scope, direction);
+				press.repeat = setInterval(() => {
+					if (holdPress === press) stepHeldSession(scope, direction);
+				}, HOLD_STEP_INTERVAL_MS);
+			}, HOLD_DELAY_MS);
+		}
+		function isModifierCode(code) {
+			return code.startsWith("Control") || code.startsWith("Alt") || code.startsWith("Shift") || code.startsWith("Meta");
+		}
+		function releaseHold(scope, code) {
+			const press = holdPress;
+			if (press === void 0) return;
+			if (code !== press.code && !isModifierCode(code)) return;
+			stopHold();
+			if (!press.stepping && !press.held) switchProject(scope, press.direction);
+		}
 		function onFixedInput(scope, input) {
 			if (input.type === "reset") return;
 			const { gesture, context } = input;
 			status().calls += 1;
 			status().last = gesture.code;
-			if (gesture.defaultPrevented || gesture.composing || gesture.repeat) return;
+			if (gesture.defaultPrevented || gesture.composing) return;
 			if (context.modal !== null || context.region === "terminal") return;
 			if (isControlOnly(gesture) && (gesture.code === "ArrowUp" || gesture.code === "ArrowDown")) {
-				if (switchSession(scope, gesture.code === "ArrowUp" ? -1 : 1)) input.consume();
+				const question = questionCard();
+				if (question !== null) {
+					if (!gesture.repeat) stepQuestion(question, gesture.code === "ArrowUp" ? -1 : 1);
+					input.consume();
+					return;
+				}
+				input.consume();
+				if (gesture.repeat) {
+					if (holdPress?.code === gesture.code) holdPress.held = true;
+				} else startHold(scope, gesture.code, gesture.code === "ArrowUp" ? -1 : 1);
+				return;
+			}
+			if (gesture.repeat) return;
+			if (isModelGesture(gesture, "KeyY")) {
+				input.consume();
+				selectModel(scope, DEEPSEEK_MODEL);
+				return;
+			}
+			if (isModelGesture(gesture, "KeyN")) {
+				input.consume();
+				selectModel(scope, ASTRA_MODEL);
 				return;
 			}
 			if (!isAltOnly(gesture)) return;
@@ -259,10 +544,15 @@ window.__ModuleLoader__.load({
 			}
 		}
 		function onKeyDown(scope, event) {
-			if (event.isComposing || event.keyCode === 229 || event.repeat) return;
+			if (event.isComposing || event.keyCode === 229) return;
+			if (!event.repeat) stopHold();
+			if (event.repeat) return;
 			if ((event.key || event.code).toLowerCase() === "tab" && isComposerTarget(event.target)) {
 				if (cyclePreset(event.shiftKey ? -1 : 1)) event.preventDefault();
 			}
+		}
+		function onKeyUp(scope, event) {
+			releaseHold(scope, event.code ?? "");
 		}
 		function apply(ctx) {
 			ctx.inject(inject, (scope) => {
@@ -300,29 +590,67 @@ window.__ModuleLoader__.load({
 						code: "ArrowRight",
 						modifiers: ["alt"]
 					}]);
-					const disposeSwitch = fixed("session.switch", "切换会话", ["Ctrl+↑", "Ctrl+↓"], [{
+					const disposeSwitch = fixed("session.switch", "轻按切换项目 / 按住逐会话", ["Ctrl+↑", "Ctrl+↓"], [{
 						code: "ArrowUp",
 						modifiers: ["control"]
 					}, {
 						code: "ArrowDown",
 						modifiers: ["control"]
 					}]);
+					const disposeDeepSeek = fixed("model.select.deepseek", "切换模型：DeepSeek V4.1 Flash", ["Ctrl+Alt+Shift+Y"], [{
+						code: "KeyY",
+						modifiers: [
+							"control",
+							"alt",
+							"shift"
+						]
+					}]);
+					const disposeAstra = fixed("model.select.astra", "切换模型：GPT-6.3 Astra", ["Ctrl+Alt+Shift+N"], [{
+						code: "KeyN",
+						modifiers: [
+							"control",
+							"alt",
+							"shift"
+						]
+					}]);
 					const offFixed = scope.shortcuts.observeFixedInput((input) => {
 						onFixedInput(scope, input);
 					});
 					const handler = (event) => onKeyDown(scope, event);
 					document.addEventListener("keydown", handler, true);
+					const keyUpHandler = (event) => onKeyUp(scope, event);
+					document.addEventListener("keyup", keyUpHandler, true);
+					const pointerHandler = () => {
+						stopHold();
+					};
+					document.addEventListener("pointerdown", pointerHandler, true);
+					const blurHandler = () => {
+						stopHold();
+					};
+					window.addEventListener("blur", blurHandler);
 					const approvalHandler = (event) => onApprovalKeyDown(event);
 					document.addEventListener("keydown", approvalHandler, true);
+					const questionHandler = (event) => onQuestionKeyDown(event);
+					document.addEventListener("keydown", questionHandler, true);
+					const ctrlEnterHandler = (event) => onCtrlEnterToggle(event);
+					document.addEventListener("keydown", ctrlEnterHandler, true);
 					return () => {
+						stopHold();
 						disposePermission();
 						disposeSession();
 						disposePaging();
 						disposeEffort();
 						disposeSwitch();
+						disposeDeepSeek();
+						disposeAstra();
 						offFixed();
 						document.removeEventListener("keydown", handler, true);
+						document.removeEventListener("keyup", keyUpHandler, true);
+						document.removeEventListener("pointerdown", pointerHandler, true);
+						window.removeEventListener("blur", blurHandler);
 						document.removeEventListener("keydown", approvalHandler, true);
+						document.removeEventListener("keydown", questionHandler, true);
+						document.removeEventListener("keydown", ctrlEnterHandler, true);
 					};
 				}, "dsh-ya-simple-shortcuts: gap shortcuts");
 			});

@@ -1,6 +1,7 @@
 ---
 name: frontend-design
 description: "Use when asked to create or restyle web pages, components, or applications."
+disable-model-invocation: true
 ---
 
 # Frontend Design Skill

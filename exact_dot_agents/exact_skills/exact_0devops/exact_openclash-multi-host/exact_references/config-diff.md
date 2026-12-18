@@ -57,6 +57,7 @@
 | **Fake-IP 池** | v4 `198.18.0.1/15`；v6 UCI `fakeip_range6='fdfe:dcba:9876::1/64'`（RUN 有 `fake-ip-range6`，与 inno11 不一致，待定）|
 | **白名单** | `lan_ac_white_ips`: `192.168.100.100/68/98` + edu eth1 双栈 `fd71…40c5`、`2408:8340:2841:d300…40c5`（2026-09-17 删旧 `2408:8340:2823:14e0…`、加新，UCI+nft 双改）|
 | **Tailscale** | 无规则 |
+| **InnoTelecom（2026-12-15）** | 与 inno11 的 `WYUnicom` 对称组：url-test，use `local_Servers`、filter `💎 Inno电信出口`；`Default` 选择器列表首位、`now=InnoTelecom`（切换前为 CommonProxy）。节点对在 LOCAL_Servers：socks5 `192.168.11.131:20180` + ss `192.168.11.131:20190`（hp gost，出口经 11.1 自动带代理）。**ss 算法与 WYUnicom 不同**：hp 的 gost 3.3.0 对 cipher=none 的 ss handler 无 auth 时连接即 panic（容器反复重启），写 `username: none` 又在 init 报 `cipher not supported`；故 hp handler 用 `auth: username=aes-128-gcm + password`，节点侧 cipher/password 与之对应（密码只存在两边配置文件内）。edu 的 gost 3.2.0 支持 none，故 WYUnicom 仍为 cipher=none |
 
 ### wsc13 (192.168.13.1, config.yaml)
 

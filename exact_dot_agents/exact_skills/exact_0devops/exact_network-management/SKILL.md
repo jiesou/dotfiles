@@ -62,7 +62,7 @@ Internet
     │               └── ...
     │
     ├──── (13.x ←→ 11.x 通过 EasyTier 覆盖网络 — 10.144.x.x/24，跨越物理位置)
-    ├──── (13.x ←→ 100.x 通过 EasyTier P2P 打洞，绕过 11.1 的 50M 电信)
+    ├──── (13.x 的 ET 流量可经 eduGateway 中继；13 LAN 与 100 LAN 之间没有直连路由，wy100 查 13 网段走 PPPoE)
     ├──── (另有 FangHome_R2S 10.144.6.1/24、FangHome_Lizhai 10.144.8.1/16 两个家庭点，同一 EasyTier 网内)
     └──── (192.168.11.131/10.55.225.235 ←→ 10.55.2.118，跨越物理位置)
 ```
@@ -76,9 +76,9 @@ Internet
 | 设备 | IP | 角色 |
 | -------------- | -------- | -------- |
 | 电信光猫 | 192.168.1.1 | 光猫拨号，提供 WAN 出口和 DHCP |
-| QKJ 白色方盒子硬路由  | 192.168.1.2 | QKJ TL-RAC1950G 易展版，普通硬路由 |
+| QKJ 白色方盒子硬路由  | 未核实 | QKJ TL-RAC1950G 易展版，普通硬路由 |
 | QKJ 飞牛台式机 | 192.168.1.5 | QKJ 飞牛 NAS |
-| NanoPi R2S (主路由) | 192.168.1.6 | ImmortalWrt WAN 侧，NAT 到 192.168.11.0/24 |
+| NanoPi R2S (主路由) | 192.168.1.2（DHCP） | ImmortalWrt WAN 侧，NAT 到 192.168.11.0/24；地址以现网实查为准 |
 | wy TPLINK 硬路由 | 192.168.1.8 | 硬路由，NAT 到 192.168.2.0/24 |
 
 - 电信光猫假超管页面：http://192.168.1.1:8080/start.ghtml，用普通账号登录即可有部分超管功能。
@@ -109,7 +109,7 @@ Internet
 
 ##### 网是怎么连的？
 
-- NanoPi R2S 作为主路由，提供光猫下 192.168.1.6 到 192.168.11.0 的 NAT
+- NanoPi R2S 作为主路由，提供光猫下 192.168.1.2（DHCP 获取）到 192.168.11.0 的 NAT
 - 360T5G-BCA2.lan 仅提供 WiFi：设置为 AP 模式，不额外带 NAT
   - 提供 `TP-LINK-AC1900` 和 `TP-LINK-AC1900-5G` WiFi
     - WiFi SSID 叫作“TP-LINK”是 **历史遗留** ，设备实际上就是 360 硬路由
@@ -125,12 +125,11 @@ Internet
       - 也迂回去，提供给 实验室里面 的几台电脑（提供更多网口）
       - hp-server 物理上也是连接在这里的
 
-> 友讯 百兆 大交换机 是网络瓶颈，别的地方都是千兆了。
-> 十块钱买个千兆小交换机 菊花链上 即可给实验室外面的两个电脑提供千兆，也可给 hp-server 提供千兆
+> 友讯交换机标称百兆；hp-server 的 enp1s0、enp2s0 当前协商均为 1000Mbps，上游各跳的实际速率未核实。
 
 ##### 关于其他线路
 
-- 黑色大的 wy TPLINK 硬路由 (192.168.1.8) 和 NanoPi R2S (192.168.1.6) 是兄弟设备
+- 黑色大的 wy TPLINK 硬路由 (192.168.1.8) 和 NanoPi R2S (192.168.1.2，DHCP) 是兄弟设备
 - 192.168.1.8 作为路由和 WiFi，下游网段 2.x，提供光猫下 192.168.1.8 到 192.168.2.0 的 NAT
   - 提供 `TP-LINK_wy` 和 `TP-LINK-5` WiFi
   - `TP-LINK_wy` 和 `TP-LINK-5` SSID 看上去是两个不相干的网络，实际上就是同一个网络的 2.4G 和 5G，是 **历史遗留**
@@ -140,8 +139,9 @@ Internet
   - 替代路径（电信 50M）: → `TP-LINK_wy` WiFi → 电信 50M
 
 在电信 50M 坏的情况下：
-  - 替代路径（专线）: → hp-server(11.131) → 校园网 → eduGateway → 100.1 (联通 300M)
-  - 替代路径（校园网）: → hp-server(11.131) → 校园网
+  - chenPC 专用：切到 `WY UNICOM GRE 隧道` 配置 → hp-server (wygre) → eduGateway → 100.1 (联通 300M)
+  - 其他终端把默认网关指向 hp 不会走 GRE（hp 的规则 100 只匹配源 192.168.11.192，其余回 11.1）
+  - 替代路径（校园网，仅 hp 本机）: → hp-server(11.131) → 校园网物理口
 
 ##### 关于贴片机厂房排风扇的智能插座
 
@@ -182,11 +182,13 @@ WSC 家控制两个域名（NS：`loliis.top` 在 Cloudflare，`jiecs.top` 在�
 | ---- | ------ |
 | `i.loliis.top:23333` | 13.1 的 SSH（dropbear 只听 22，防火墙 IPv6 DNAT `23333 → 22`） |
 | `i.jiecs.top` | **trojan + ws** 回家节点（13.1 OpenClash `trojan-in`） |
-| `i-et.jiecs.top` | **EasyTier WebSocket 中继**（`ws://`，走 80，无证书） |
+| `i-et.jiecs.top` | **EasyTier WebSocket 中继**（`ws://`，走 80，无证书；背后经 EdgeOne 源站组分流至 GCP、ByteVirt、家里三个目标） |
 
 - DDNS：13.1 上 ddns-scripts 跑 Cloudflare 更新
 - `i.loliis.top` 的 Let's Encrypt ECC 证书由 acme.sh 签发（`/etc/acme/i.loliis.top_ecc`）
-- 各节点 easytier `peeradd` 统一为：`ws://i-et.jiecs.top` + `tcp://i.loliis.top:11010` + `udp://110.42.103.37:11010`
+- 两台 VPS EasyTier 节点：`10.144.255.1/16` 为 ByteVirt HK（hostname `ByteVirt_HK_ET`，IPv4 DDNS `bytevirt-hk-512-kvm-lite.qqo.pp.ua`），`10.144.255.2/16` 为 GCP us-central1（hostname `GCP_us-central1_ET`，DDNS `gcp-us-central1.qqo.pp.ua`）。两台 VPS 的 systemd 服务互相加入对方 DDNS peer，替换原来的裸 IP peer
+- 11.1、13.1、eduGateway 的 easytier `peeradd` 统一为：`ws://i-et.jiecs.top` + `tcp://i.loliis.top:11010` + `udp://110.42.103.37:11010` + `tcp://gcp-us-central1.qqo.pp.ua:11010` + `tcp://bytevirt-hk-512-kvm-lite.qqo.pp.ua:11010`
+- 阿里云 DNS（`jiecs.top`）改解析走 `~/.agents/skills/0connect/alidns/scripts/alidns.mjs`（该 skill 默认禁用模型调用，直读其 `SKILL.md` 即可）
 - 13.1 另有 `ss-in` 也是回家节点
 
 ---
@@ -197,7 +199,7 @@ WSC 家控制两个域名（NS：`loliis.top` 在 Cloudflare，`jiecs.top` 在�
 |--------|-----|------|
 | 校园大内网路由 | 10.55.2.1 | 不可控的上游路由器 |
 | hp-server | 10.55.225.235 | 从 11.x LAN 双网卡接入 |
-| eduGateway | 10.55.2.118 | ImmortalWrt，桥接到 192.168.100.x |
+| eduGateway | 10.55.2.118 | ImmortalWrt，三层转发 eth0（校园网）↔ eth1（192.168.100.x），不是桥接 |
 | 信息中心应用服务器 | 10.55.2.95 | Ubuntu，80,61,71 等端口可直接访问 |
 
 - 校园网内很少使用 DHCP（出于安全管理原因），直连 10.55 的设备都需要静态 IP 配置
@@ -276,8 +278,10 @@ _以上信息截止 2026.06.06_
 校园核心自己就在路由这个网段，全网只需补 `192.168.8.0/24` 路由，写法与 10.55 网段一致。
 
 ```
-hp-server(10.55.225.235) → 10.55.225.1 → 1.1.1.2(S7706) → 192.168.8.244   # 0.35ms
-11.x/13.x/100.x → EasyTier → eduGateway(10.55.2.118) → 10.55.2.1 → ...    # 4~5ms
+hp-server(10.55.225.235) → 10.55.225.1 → 1.1.1.2(S7706) → 192.168.8.244   # 本机物理口，0.35ms
+chenPC → hp → GRE → eduGateway → 10.55.2.1 → ...（NAT_TO_SRV）
+其他 11/13 终端 → EasyTier → eduGateway → 10.55.2.1 → ...（NAT_TO_SRV）
+100.x → wy100 → eduGateway（静态直达）→ 10.55.2.1 → ...（NAT_TO_SRV）
 ```
 
 | 设备 | 配置 |
@@ -289,9 +293,10 @@ hp-server(10.55.225.235) → 10.55.225.1 → 1.1.1.2(S7706) → 192.168.8.244   
 
 配置约束：
 
-- 校园核心没有到 `192.168.11.x` / `10.144.x` 的回程路由，经 eduGateway 出去必须 MASQUERADE。srcnat 按 oifname 分发，`tun0` 来的流量同样落进 `srcnat_lan`，一条 lan 源 NAT 覆盖全部来源
+- 校园核心没有到 `192.168.11.x` / `10.144.x` 的回程路由，经 eduGateway 出校园必须 MASQUERADE：`NAT_TO_EDU` 只匹配目的 `10.55.0.0/16`，`NAT_TO_SRV` 只匹配目的 `192.168.8.0/24`，都在 eth0 出口。eduGateway 的 ET 区与 wan(eth1) 区 masq 已关，站间转发不做 SNAT
+- eduGateway 虽宣告 `10.55.0.0/16`，主表没有覆盖整段的校园汇总路由，只有具体网段（2、225、226、229 等）经 eth0；查某个校园地址实际落点以 `ip route get` 为准，不能按宣告范围推断整段可达
 - fw4 的 `config nat` 中 `dest_ip` 只接受单值，写成列表会被整条跳过（`option 'dest_ip' must not be a list`）。覆盖多个网段要各开一个 section
-- hp-server 的 `ip rule 100: from 192.168.11.0/24 lookup 100` 默认走 GRE，`192.168.8.0/24` 只进主表，不进 table 100
+- hp-server 的 `ip rule 100: from 192.168.11.192 lookup 100`（仅 chenPC 源走 GRE）；chenPC 访问校园网段经 GRE 到 eduGateway：`10.55/16` 走 `NAT_TO_EDU`、`8/24` 走 `NAT_TO_SRV`，不走 hp 物理口直达（hp 本机走主表物理口）
 
 ---
 
@@ -300,7 +305,7 @@ hp-server(10.55.225.235) → 10.55.225.1 → 1.1.1.2(S7706) → 192.168.8.244   
 | 设备 | IP | 角色 |
 | ---------- | --------------- | ------------------------------------------------------- |
 | 外部公网拨号路由器 | 192.168.100.1 | ImmortalWrt, PPPoE 出口, DHCP 服务器, OpenClash fake-IP |
-| eduGateway | 192.168.100.100 | ImmortalWrt，外部路由器前的终端节点，EasyTier 10.144.100.100/24；eth1 当前 `2408:8340:2820:ed40:2ef0:5dff:fe80:40c5`（前缀随 PPPoE 变动）+ `fd71:431d:5f6c::/64` |
+| eduGateway | 192.168.100.100 | ImmortalWrt，外部路由器前的终端节点，EasyTier 10.144.100.100/24；eth1 当前只有 ULA（`fd71:431d:5f6c::/64`）与链路本地地址，没有全球单播 IPv6 |
 
 #### eduGateway 防非法 RA（2026-09-17）
 
@@ -323,20 +328,26 @@ hp-server(10.55.225.235) → 10.55.225.1 → 1.1.1.2(S7706) → 192.168.8.244   
 回程：
 
 ```
-11.192 → 11.131 (chenPC 静态路由: 10.144.0.0/16 via 11.131) → GRE → 100.100 → EasyTier → 13.1
+11.192 → 11.131 (chenPC 站点前缀统一 via 11.131，见下方 NetworkManager 配置) → GRE → 100.100 → EasyTier → 13.1
 ```
 
-### 100.x ↔ 11.x 打通 (2026-10-10)
+eduGateway 的 `.192/32 via GRE` 持久路由在 UCI 里写 `target '192.168.11.192'` + `netmask '255.255.255.255'`，现场用此写法，network reload 后该路由在位。GRE 只承载 chenPC：到 11 网段其他设备走 EasyTier，11.1、hp 本机都不经 GRE 回程。
 
-11.x → 100.x 早已通（100.1 的 `10.144.0.0/16 via 100.100`）；反向补两条路由（`uci` 持久化，只动 100.1）：
+eduGateway 只宣告 `.192/32`，不宣告 `.131/32`；ET、WAN 两区 `masq=0`；11.1 没有 GRE `/30` 回程；hp 主表没有 `10/8 via GRE`，表 100 只由 `.192` 源选中；GRE 不参与 ET 节点间底层连接。校园 eth0 与宿舍的独立业务 NAT 保留。
 
-| 设备 | 加的路由 | 原因 |
+注意：同 LAN 的 ET 终端也可能学到这条 `/32` 并优先选 tun0（最长前缀优先于本地 `/24`），实际是否受影响以该终端查表为准；11.1 本机访问 chenPC 走 br-lan。
+
+### 100.x ↔ 11.x 路由
+
+11.x → 100.x：普通 11 设备经 11.1 的 EasyTier 到 eduGateway 再从 eth1 入 100 LAN，chenPC 经 hp→GRE→eduGateway；回复按真实来源在 wy100 查表（源在 11/24 走 `via 192.168.100.100`，源为 10.144 虚拟地址才走 `10.144.0.0/16 via 100.100`）。100.1 上有一条持久路由（`uci`）：
+
+| 设备 | 路由 | 用途 |
 |------|---------|------|
-| 11.1 | `172.16.69.0/30 via 192.168.11.131` | 原先缺 GRE 回程，回包走默认路由 `192.168.1.1` 丢了 |
-| 100.1 | `192.168.11.0/24 via 192.168.100.100` | 原先没有 11.0/24 路由 |
+| 100.1 | `192.168.11.0/24 via 192.168.100.100` | 100.x 访问 11 网段的入口 |
 
 ```
-100.x → 100.1 → 100.100 → GRE (gre4-innogre, 172.16.69.0/30) → hp-server → 11.x
+100.x → 100.1 → 100.100 → GRE (gre4-innogre, 172.16.69.0/30) → hp-server → 11.192（仅 chenPC，走 edu 的 .192/32）
+100.x 其他站点 → 100.1 → 100.100 → EasyTier → 11.1 → 11.x
 ```
 
 回程原先就有
@@ -346,7 +357,7 @@ hp-server(10.55.225.235) → 10.55.225.1 → 1.1.1.2(S7706) → 192.168.8.244   
 | 模式 | 路径 |
 |------|------|
 | DHCP (默认) | 11.192 → 11.1 → 电信 50M |
-| GRE 隧道 | 11.192 → hp-server → 校园网 10.55.2.1 → eduGateway → 100.1 → 联通 300M |
+| GRE 隧道 | 11.192 → hp-server (wygre) → eduGateway eth1 → 100.1 → 联通 300M |
 
 ## chenPC NetworkManager 配置
 
@@ -358,19 +369,22 @@ chenPC 上有三个有线配置文件，均绑定 enp9s0：
 | WY UNICOM GRE 隧道 | Manual | 192.168.11.192/24 | 192.168.11.131 (hp-server) | 192.168.100.1 | 联通 300M |
 | 校园网 DIRECT | Manual | 10.55.225.235/24 | 10.55.225.1 | 223.5.5.5 | 校园内网直连，无物理连接，仅在需要时调试使用 |
 
+注：GRE 隧道配置的 IPv6 为 disabled；校园网 DIRECT 与 hp 同用 `10.55.225.235`，同一网段同时启用有地址冲突风险。
+
 ### DHCP 模式静态路由
 
-两条静态路由（`nmcli con show "有线连接 DHCP"` 的 `ipv4.routes`），都是**基础设施路由**——不管 chenPC 走哪个出口，始终必需：
+一组静态路由（`nmcli con show "有线连接 DHCP"` 的 `ipv4.routes`），都是**基础设施路由**——与 edu 的 `/32` 正向配对，不管 chenPC 用哪个出口都必需：
 
 | 路由 | 下一跳 | 用途 | 性质 |
 |------|-------|------|------|
-| `172.16.69.0/30` | `192.168.11.131` (hp-server) | GRE 隧道点对点子网，隧道保活 | 双向可达 |
-| `10.144.0.0/16` | `192.168.11.131` (hp-server) | EasyTier 虚拟网段回程，走 GRE → 100.100 P2P → 13.1，绕过 50M 电信瓶颈 | 回程锚点 |
+| `172.16.69.0/30` | `192.168.11.131` (hp-server) | 到 GRE 对端地址（172.16.69.1）的路由，管理/诊断用；不产生隧道保活流量 | 双向可达 |
+| 站点前缀清单经 hp | `192.168.11.131` (hp-server) | `10.144.0.0/16`、`192.168.100.0/24`、`192.168.13.0/24`、`192.168.0.0/24`、`192.168.6.0/24`、`192.168.7.0/24`、`192.168.8.0/24`、`10.55.0.0/16`：远端经 edu `/32`+GRE 进来的连接，回程必须原路经 hp→GRE→edu 返回；回程与正向不对称时可能被状态防火墙丢弃或被改源 RST | 回程配对 |
 
 **设计意图：**
-- `172.16.69.0/30` 和 `10.144.0.0/16 via 11.131` 放在 DHCP 配置而非 "WY UNICOM GRE 隧道" 里，因为 GRE 隧道是双向基础设施——13.x 回程无论 chenPC 用哪个出口都走这条路径。放在 GRE 配置里的话，切回 DHCP 模式时这些路由会被撤销，回程就断了。
-- 核心目的：DHCP 模式下 EasyTier 仍可用，使 `10.144.100.100`（eduGateway）能通过回程路径 P2P 直通 `192.168.11.192`。
-- `10.144.0.0/16` 精确覆盖 EasyTier 虚拟网段 `10.144.0.0/16`，且不干扰 `10.55.0.0/16` 校园网路由。
+- 站点路由只放在 DHCP 配置：GRE 模式默认出口就是 hp，重复路由没有意义（已删原 GRE 配置里 `192.168.13.0/24 via 11.1` 一条）；DHCP 模式靠这组路由保证回程与正向同路。
+- 核心目的：远端流量经 edu `/32` → GRE → hp 到达 chenPC 后，chenPC 对这些目的前缀的回复必须经 hp 原路返回，保证 edu 两向都走 GRE 对齐；不对称时可能被状态防火墙丢弃或被改源 RST，须以双向查表和真实源核查为准，不能只凭单条计数下结论。
+- `192.168.100.0/24` 同理经 hp：100.x 主动连接进来后，PC 的回复经 hp→GRE→edu eth1 返回，edu 两向都在 GRE/eth1 上对齐；这也是无 NAT 时 100→PC 仍可达的前提。
+- GRE 模式 DNS 继续用 `192.168.100.1`：经 hp→GRE→edu eth1 直达 wy100，不依赖 EasyTier。
 
 ## 管理密码/密钥
 
@@ -484,16 +498,15 @@ _未来 OpenCode 免费配额的使用可能会发生变化，这里仅记录一
  - 修光纤的期间，可以见 #关于其他线路 章节，切换其他线路
 2. 如果不是运营商的问题，尝试重启对应网络接口（ifdown+ifup）。还是不行，那重启整个 NanoPi R2S（直接拔电插电）能解决 99% 的问题
 3. 如果 R2S 不可恢复，用 `TP-LINK_wy` 和 `TP-LINK-5` WiFi 即可，见 #关于其他线路 章节
-4. 如果 运营商问题 和 R2S故障 叠加，可以将终端设备默认网关指向 192.168.11.131，通过二层网络转发，出口走WY信息中心联通300M网络，见 #关于其他线路 章节
+4. 如果 运营商问题 和 R2S故障 叠加：只有 chenPC 可切到 `WY UNICOM GRE 隧道` 配置经 hp 的 GRE 逃生出口（hp 规则 100 只匹配源 192.168.11.192）；其他终端把默认网关指向 hp 也会回 11.1，不走 GRE，见 #关于其他线路 章节
 5. **重要：** 绝大多数问题和 openclash/mihomo **无关** ，不要绕弯路去研究 openclash
 6. 只有 overlay 内网不通、外网正常：`ip addr show tun0` 少了 `10.144.x.x/8`（只剩 `/24`），是 `easytier restart` 时 netifd 约 1/3 概率漏加地址。**`network reload` 修不了**（netifd 状态是假的，`ubus call network.interface.EasyTier status` 仍报 `"up": true` + `/8`），要 `ifup EasyTier`。开机/重启机器不踩这个坑，`/8` 一直在
 7. 只有 IPv6 打不开：多半是 PD 前缀过期 —— `ip -6 addr` 里地址带 `deprecated`、`preferred_lft 0sec`，而 `ubus` 里 wan6 仍报 up、路由也还在，容易漏判。`ifup wan6` 十几秒换到新前缀即可，主要取决于上游运营商。
+8. 只有 chenPC 跨站不通、本机 LAN 和其他 11 设备正常：查三件事是否对齐——edu 是否宣告 `.192/32`、edu 到 `.192` 是否走 GRE、PC 站点前缀是否经 hp 配对。不对称时可能被状态防火墙丢弃或被改源 RST，这类症状只提示方向，须以双向查表和真实源核查确认，不能只看某条规则计数下结论；直连 SSH「建连成功但无横幅、ping 通」是同一类不对称的可能签名。
 
 ## 公网/内网穿透流程
 
-11.x 已有基本的 IPv6，可访问 IPv6 的网站，但没有公网 IPv6，涉及改桥接等。
-
-因此在 11.x 没有公网 IPv6 的情况下，目前最优路径是走 100.1（有公网 IPv6 且带 DDNS 的 wy100 路由）→ 100.100（eduGateway）→ hp-server → 11.x 暴露出去。
+当前没有可假定的 IPv6 入站路径：wy100 本机没有全球单播 IPv6 地址，也没有 IPv6 默认路由（查表为 Network unreachable）；eduGateway eth1 只有 ULA 与链路本地地址；11.1 虽有全球单播地址，br-lan 未见。DDNS 与外部访问未经验证，不要按旧地址假定可达。chenPC 经 GRE 到 eduGateway 的入站路径只适用于本机（见关键路径），不是整段 11.x 的公网暴露方式。
 
 **100.1 加 3cat 实例（转发监听端口到目标）：**
 
@@ -517,7 +530,7 @@ service 3cat restart # 已通过 luci-app-3proxy 配置好服务
 service gost restart # 已通过 luci-app-gost 配置好服务
 ```
 
-100.100 访问 11 网段是走 GRE（`192.168.11.0/24 via 172.16.69.2`），不需要额外操作。
+100.100 访问 chenPC 走 GRE（`192.168.11.192/32 via 172.16.69.2`），访问 11 网段其他设备走 EasyTier tun0，不需要额外操作。
 
 ## 验证命令
 
@@ -543,8 +556,8 @@ ssh root@<路由器IP> 'easytier-cli route'
 # 检查 EasyTier peers
 ssh root@<路由器IP> 'easytier-cli peer'
 
-# 测试 13.1 → 11.192 连通性
-ssh root@192.168.13.1 'ping -c 5 192.168.11.192; traceroute -n 192.168.11.192'
+# 测试 13.1 → 11.192 连通性（默认源是 ET 地址，另测 LAN 源）
+ssh root@192.168.13.1 'ping -c 3 192.168.11.192; ping -I 192.168.13.1 -c 3 192.168.11.192'
 
 # 测试 100.100 → 11.192
 ssh root@192.168.100.100 'ping -c 5 192.168.11.192'
@@ -558,12 +571,15 @@ ssh ubuntu@192.168.11.131 'systemctl status custom-edu-auto-auth.service'
 # 查看 hp-server 断网监控日志
 ssh ubuntu@192.168.11.131 'journalctl -u custom-edu-watch.service -f'
 
-# 查看 hp-server 的 netplan 路由
-ssh ubuntu@192.168.11.131 'ip route show | grep 10.0.0.0'
+# 查看 hp-server 的策略路由（主表不应再有 10.0.0.0/8 via GRE；grep 无输出返回 1 属正常）
+ssh ubuntu@192.168.11.131 'ip rule show; ip route show table 100; ip route get 10.144.13.1'
 
 # 查看 chenPC 静态路由
 ssh chen@192.168.11.192 'ip route show | grep "proto static"'
 
-# 查看 11.1 conntrack invalid drop 计数
-ssh root@192.168.11.1 'nft list ruleset | grep "invalid.*drop"'
+# chenPC /32 专项核查
+ssh root@192.168.13.1 'ping -I 10.144.13.1 -c 3 192.168.11.192; ping -I 192.168.13.1 -c 3 192.168.11.192'   # 两源都必须通
+ssh root@192.168.100.100 'ip route get 192.168.11.192; uci get easytier.@easytier[0].proxy_network; uci show firewall | grep -E "easytierzone.masq|@zone\[1\].masq"'   # .192 应走 GRE，masq 两项应为 0
+ssh root@192.168.11.1 'ip route get 192.168.11.192; ip route get 172.16.69.1'   # .192 应走 br-lan，GRE 端点不应经 hp
+ssh ubuntu@192.168.11.131 'ip rule show; ip route show table 100; ip route get 10.144.13.1'   # 规则 100 应只匹配 from 192.168.11.192；hp 本机 ET 经 11.1
 ```

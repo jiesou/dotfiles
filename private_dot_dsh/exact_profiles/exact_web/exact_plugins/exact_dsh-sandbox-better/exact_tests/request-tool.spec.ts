@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { TOOL_NAME, registerRequestTool, resolveDirectory } from '../src'
+import { REQUEST_GUIDANCE, TOOL_NAME, registerRequestGuidance, registerRequestTool, resolveDirectory } from '../src'
 
 interface FakeSession {
   header: { cwd: string }
@@ -123,6 +123,30 @@ describe('request_write_access tool', () => {
     expect(host.sandboxPolicy.registerWritableRoot).not.toHaveBeenCalled()
   })
 
+  it('发给模型的参数 schema 是合法对象，path 必填', () => {
+    const { registered } = fakeHost()
+    expect(registered.get(TOOL_NAME)).toMatchObject({
+      parameters: {
+        type: 'object',
+        required: ['path'],
+        properties: { path: { type: 'string' } },
+      },
+    })
+  })
+
+  it('模型把参数包在 input 里时也能申请（programmatic calling 的形状）', async () => {
+    const { host, definition } = tool()
+    const root = sandboxDir()
+    mkdirSync(join(root, 'a'))
+
+    const result = await definition.execute(
+      { input: { path: 'a' } },
+      { agent: { session: { header: { cwd: root } } }, callId: 'call-input', signal: new AbortController().signal },
+    )
+    expect(result).toEqual({ path: join(root, 'a') })
+    expect(host.sandboxPolicy.registerWritableRoot).toHaveBeenCalled()
+  })
+
   it('缺少 path 或没有审批服务时报错', async () => {
     const { host, definition } = tool()
     const root = sandboxDir()
@@ -147,5 +171,32 @@ describe('request_write_access tool', () => {
     })
     const bare = registered.get(TOOL_NAME) as { execute: typeof definition.execute }
     await expect(bare.execute({ path: 'a' }, exec)).rejects.toThrow(/no approval service/u)
+  })
+})
+
+describe('request guidance', () => {
+  it('向系统提示注册一段明确的调用指引，可在卸载时移除', () => {
+    const sections: Array<{ name: string; order: number; text: string }> = []
+    let removed = false
+    const prompt = {
+      refreshContext: () => ({ contexts: [] }),
+      section: (section: { name: string; order: number; text: string }) => {
+        sections.push(section)
+        return () => { removed = true }
+      },
+      getSectionOrder: () => 1000,
+    }
+
+    const dispose = registerRequestGuidance(prompt)
+    expect(sections).toHaveLength(1)
+    expect(sections[0]).toMatchObject({
+      name: 'tool:request_write_access',
+      order: 990,
+      text: REQUEST_GUIDANCE,
+    })
+    expect(REQUEST_GUIDANCE).toContain('`path`')
+
+    dispose()
+    expect(removed).toBe(true)
   })
 })

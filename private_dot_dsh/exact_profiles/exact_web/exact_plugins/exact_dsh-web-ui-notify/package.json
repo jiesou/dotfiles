@@ -1,6 +1,6 @@
 {
   "name": "dsh-web-ui-notify",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Desktop and Web Push notifications for DeepSeek Harness root-session approvals, questions, and turn completion.",
   "keywords": [
     "deepseek",
@@ -67,6 +67,7 @@
         "@deepseek-ai/dsh-client-ui-conversation",
         "@deepseek-ai/dsh-client-ui-chat",
         "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-session-status",
         "@deepseek-ai/dsh-api-session-controller",
         "@deepseek-ai/dsh-client-ui-approval",
         "@deepseek-ai/dsh-client-ui-user-questions",

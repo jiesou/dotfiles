@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -10,18 +11,81 @@ from pathlib import Path
 
 SYS_BBL = Path.home() / ".var/app/com.bambulab.BambuStudio/config/BambuStudio/system/BBL"
 STRIP_KEYS = ("instantiation", "setting_id", "inherits", "include")
+IDENTITY_KEYS = ("name", "from", "type", "inherits", "setting_id", "instantiation") + tuple(
+    k for k in ("printer_settings_id", "print_settings_id", "machine_settings_id", "filament_settings_id")
+)
 
 
 def _load_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8", errors="replace"))
 
 
+def _reference_overrides(presets: dict, ref: dict) -> dict:
+    out = {}
+    for kind, preset in presets.items():
+        numeric = {"layer_height", "wall_loops", "enable_support", "nozzle_temperature",
+                   "nozzle_temperature_initial_layer", "hot_plate_temp", "textured_plate_temp",
+                   "cool_plate_temp", "support_top_z_distance", "support_bottom_distance",
+                   "support_density", "initial_layer_height", "line_width", "top_surface_density",
+                   "bottom_surface_density", "infill_density", "support_line_width"}
+        for k, v in ref.items():
+            if k not in preset or k in IDENTITY_KEYS or k in STRIP_KEYS:
+                continue
+            if k in numeric or (isinstance(v, (str, int, float)) and not isinstance(v, bool)):
+                if isinstance(v, type(preset[k])) or (isinstance(v, (int, float)) and isinstance(preset[k], (int, float))):
+                    out.setdefault(kind, {})[k] = v
+        if kind == "process":
+            for k in ("support_type", "curr_bed_type", "filament_type", "printer_model", "filament_vendor"):
+                if k in preset and k in ref and isinstance(ref[k], type(preset[k])):
+                    out.setdefault(kind, {})[k] = ref[k]
+        print(f"  reference overrides for {kind}: {len(out.get(kind, {}))} keys")
+    return out
+
+
+def _load_reference(path: str) -> tuple[dict, dict]:
+    with zipfile.ZipFile(path) as z:
+        ref = json.loads(z.read("Metadata/project_settings.config").decode("utf-8", errors="replace"))
+    model = ref.get("printer_model") or ""
+    if not model:
+        raise SystemExit(f"reference has no printer_model: {path}")
+    nozzle = ref.get("nozzle_diameter") or []
+    nozzle = nozzle[0] if isinstance(nozzle, list) and nozzle else str(nozzle)
+    if nozzle and "." in str(nozzle):
+        candidate = f"{model} {nozzle} nozzle"
+        if (SYS_BBL / "machine" / f"{candidate}.json").is_file():
+            model = candidate
+    presets = {
+        "machine": flatten_preset("machine", model),
+        "process": flatten_preset("process", ref.get("print_settings_id") or ""),
+        "filament": None,
+    }
+    fids = ref.get("filament_settings_id") or []
+    if fids:
+        presets["filament"] = [flatten_preset("filament", f) for f in fids]
+    return ref, presets
+
+
+def _preset_search_dirs(kind: str) -> list[Path]:
+    dirs = [SYS_BBL / kind]
+    user_root = SYS_BBL.parent.parent / "user"
+    if user_root.is_dir():
+        dirs += sorted(p for p in user_root.glob(f"*/{kind}") if p.is_dir())
+    return dirs
+
+
+def _find_preset_file(kind: str, stem: str) -> Path | None:
+    for d in _preset_search_dirs(kind):
+        p = d / f"{stem}.json"
+        if p.is_file():
+            return p
+    return None
+
+
 def flatten_preset(kind: str, name_or_path: str, extra: dict | None = None) -> dict:
-    folder = SYS_BBL / kind
     p = Path(name_or_path)
     if not p.is_file():
         stem = name_or_path[:-5] if name_or_path.endswith(".json") else name_or_path
-        p = folder / f"{stem}.json"
+        p = _find_preset_file(kind, stem) or SYS_BBL / kind / f"{stem}.json"
     if not p.is_file():
         raise FileNotFoundError(f"preset not found: {p}")
 
@@ -36,12 +100,12 @@ def flatten_preset(kind: str, name_or_path: str, extra: dict | None = None) -> d
         merged: dict = {}
         parent = raw.get("inherits")
         if parent:
-            pp = fp.parent / f"{parent}.json"
-            if pp.is_file():
+            pp = _find_preset_file(kind, parent)
+            if pp is not None:
                 merged.update(resolve(pp))
         for inc in raw.get("include") or []:
-            ip = fp.parent / f"{inc}.json"
-            if ip.is_file():
+            ip = _find_preset_file(kind, inc)
+            if ip is not None:
                 merged.update(resolve(ip))
         merged.update(raw)
         return merged
@@ -180,6 +244,7 @@ def main():
     ap.add_argument("--bed-type", default="Textured PEI Plate", help="curr_bed_type (default: Textured PEI Plate)")
     ap.add_argument("--plate", type=int, default=0, help="plate index to slice (default: 0 = all)")
     ap.add_argument("--allow-support", action="store_true", help="allow generated supports in audit")
+    ap.add_argument("--reference-3mf", help="reference 3MF: override preset numeric values from its project_settings.config")
     args, rest = ap.parse_known_args()
 
     in_paths, extra_flags = [], []
@@ -191,26 +256,49 @@ def main():
     if not in_paths:
         ap.error("no existing .stl/.3mf/.obj input file provided")
 
-    fil_list: list[str] = []
-    for item in args.filament or ["Bambu PLA Basic @BBL A1"]:
-        fil_list.extend(x.strip() for x in item.split(";") if x.strip())
+    ref, ref_presets = (None, None)
+    if args.reference_3mf:
+        ref, ref_presets = _load_reference(args.reference_3mf)
+        fil_list = [p["name"] for p in (ref_presets["filament"] or [flatten_preset("filament", a) for a in (args.filament or ["Bambu PLA Basic @BBL A1"])])]
+        if ref.get("curr_bed_type"):
+            args.bed_type = ref["curr_bed_type"]
+
+    if not ref:
+        fil_list: list[str] = []
+        for item in args.filament or ["Bambu PLA Basic @BBL A1"]:
+            fil_list.extend(x.strip() for x in item.split(";") if x.strip())
 
     out_path = Path(args.output).resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    overrides = _reference_overrides(
+        {"machine": ref_presets["machine"], "process": ref_presets["process"],
+         **({f"filament_{i}": p for i, p in enumerate(ref_presets["filament"] or [])} if ref_presets else {})},
+        ref,
+    ) if ref else {}
 
-    with tempfile.TemporaryDirectory(prefix="bambu_slice_") as td:
+    # flatpak rejects /tmp root; /tmp/agents is the shared sandbox scratch
+    tmp_base = os.environ.get("TMPDIR") or "/tmp/agents"
+    Path(tmp_base).mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="bambu_slice_", dir=tmp_base) as td:
         tdir = Path(td)
         out_dir = tdir / "out"
         out_dir.mkdir()
-        machine = flatten_preset("machine", args.machine)
+        machine = ref_presets["machine"] if ref else flatten_preset("machine", args.machine)
         m_json, p_json = tdir / "machine.json", tdir / "process.json"
+        if ref:
+            for key, val in overrides.get("machine", {}).items():
+                machine[key] = val
         m_json.write_text(json.dumps(machine), encoding="utf-8")
-        p_json.write_text(json.dumps(flatten_preset("process", args.process, {"curr_bed_type": args.bed_type})),
-                          encoding="utf-8")
+        process = ref_presets["process"] if ref else flatten_preset("process", args.process)
+        process.update(overrides.get("process", {}))
+        process["curr_bed_type"] = args.bed_type
+        p_json.write_text(json.dumps(process), encoding="utf-8")
         f_jsons = []
         for idx, f_name in enumerate(fil_list):
             fj = tdir / f"filament_{idx}.json"
-            fj.write_text(json.dumps(flatten_preset("filament", f_name)), encoding="utf-8")
+            filament = ref_presets["filament"][idx] if ref and ref_presets.get("filament") and idx < len(ref_presets["filament"]) else flatten_preset("filament", f_name)
+            filament.update(overrides.get(f"filament_{idx}", {}))
+            fj.write_text(json.dumps(filament), encoding="utf-8")
             f_jsons.append(str(fj))
 
         cmd = [

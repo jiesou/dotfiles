@@ -80,6 +80,20 @@ MCP notes:
 
 You can use the `bw` (Bitwarden) CLI to log in.
 
+`BW_SESSION` is persisted in `~/.dsh/.env` (mode 600), so by default just source it before any `bw` command — do not ask the user to paste the session key again:
+
+```sh
+set -a
+. ~/.dsh/.env
+set +a
+bw status
+```
+
+- **Never run `bw lock`.** Leave the vault unlocked so the next session can reuse the same `BW_SESSION` and keep using `bw` directly.
+- If `bw status` reports locked / the session is expired: ask the user to run `bw unlock` in their own terminal and give the new `BW_SESSION` once, then replace the `BW_SESSION=` line in `~/.dsh/.env` (keep mode 600).
+- Never print secrets (passwords, TOTP seeds, tokens) into chat or logs beyond what the login task itself needs.
+- `bw` needs write access to `~/.config/Bitwarden CLI/` (its lock/data file). If the sandbox denies it, request write access to that directory; do not copy the vault data into the workspace.
+
 - Including 2FA (via TOTP)
   - while `bw get totp <id>` requires a Premium, you can instead use `bw get item | jq -r .login.totp` to get the SHA seed and calculate the code yourself.
 - Still requires user confirmation: before post public content, especially things that cannot be undo.
