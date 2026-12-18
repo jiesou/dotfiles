@@ -690,6 +690,10 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return element?.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]') != null
 }
 
+function queuePresent(): boolean {
+  return document.querySelector('[data-queue-dock]') !== null
+}
+
 function onCtrlEnterToggle(event: KeyboardEvent): void {
   if (event.key !== 'Enter' || !event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return
   if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) return
@@ -699,7 +703,8 @@ function onCtrlEnterToggle(event: KeyboardEvent): void {
     if (!event.repeat) focusComposer()
     return
   }
-  if (event.repeat || !composerEmpty()) return
+  // A queued draft owns Ctrl+Enter: leave it to the composer's steering path.
+  if (event.repeat || !composerEmpty() || queuePresent()) return
   if (toggleLatestStepProcess()) {
     event.preventDefault()
     event.stopPropagation()

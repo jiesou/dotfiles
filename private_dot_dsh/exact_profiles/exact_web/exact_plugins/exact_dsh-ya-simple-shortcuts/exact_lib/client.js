@@ -411,6 +411,9 @@ window.__ModuleLoader__.load({
 		function isEditableTarget(target) {
 			return (target instanceof Element ? target : document.activeElement instanceof Element ? document.activeElement : null)?.closest("input, textarea, select, [contenteditable=\"true\"], [contenteditable=\"\"]") != null;
 		}
+		function queuePresent() {
+			return document.querySelector("[data-queue-dock]") !== null;
+		}
 		function onCtrlEnterToggle(event) {
 			if (event.key !== "Enter" || !event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
 			if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
@@ -420,7 +423,7 @@ window.__ModuleLoader__.load({
 				if (!event.repeat) focusComposer();
 				return;
 			}
-			if (event.repeat || !composerEmpty()) return;
+			if (event.repeat || !composerEmpty() || queuePresent()) return;
 			if (toggleLatestStepProcess()) {
 				event.preventDefault();
 				event.stopPropagation();

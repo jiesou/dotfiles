@@ -33,58 +33,8 @@ llm-pi-ai:
             high: high
             xhigh: xhigh
             max: max
-        - id: auto/gpt-6.3-astra
-          name: GPT-6.3 Astra
-          contextWindow: 512000
-          input: [text, image]
-          reasoningEfforts:
-            low: low
-            medium: medium
-            high: high
-            xhigh: xhigh
-            max: max
-        - id: auto/qwen4-35b-a3b
-          name: Qwen4 35B-A3B
-          contextWindow: 1048576
-          input: [text, image]
-          reasoningEfforts:
-            "off": none
-            low: low
-            high: high
-            xhigh: xhigh
-        - id: auto/glm-5.4
-          name: GLM-5.4
-          contextWindow: 1048576
-          input: [text, image]
-          reasoningEfforts:
-            low: low
-            high: high
-            max: max
-        - id: auto/ergo-1.0
-          name: Ergo 1.0
-          contextWindow: 1048576
-          input: [text, image]
-          reasoningEfforts:
-            low: low
-            medium: medium
-            high: high
-            xhigh: xhigh
-            max: max
-        - id: auto/toolcall:free
-          name: Toolcall (free)
-          contextWindow: 1000000
-          input: [text, image]
-        - id: auto/kimi-pro-latest
-          name: Kimi Pro Latest
-          contextWindow: 1048576
-          input: [text, image]
-          reasoningEfforts:
-            "off": none
-            low: low
-            high: high
-            max: max
       streamIdleTimeoutMs: 600000
-      defaultMaxTokens: 900000
+      defaultMaxTokens: 384000
     magpie-responses:
       displayName: Magpie · Responses
       apiKeyEnv: MAGPIE_GATEWAY_KEY
@@ -95,6 +45,18 @@ llm-pi-ai:
         - id: auto/gpt-6.2-sol
           name: GPT-6.2 Sol
           contextWindow: 922000
+          input: [text, image]
+          reasoningEfforts:
+            low: low
+            medium: medium
+            high: high
+            xhigh: xhigh
+            max: max
+          compat:
+            supportsStrictMode: true
+        - id: auto/gpt-6.3-astra
+          name: GPT-6.3 Astra
+          contextWindow: 512000
           input: [text, image]
           reasoningEfforts:
             low: low

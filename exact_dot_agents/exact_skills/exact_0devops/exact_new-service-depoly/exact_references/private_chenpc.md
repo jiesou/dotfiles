@@ -40,7 +40,7 @@
 - npx：`ExecStart` 用 `--offline` 保证秒起；`ExecStartPost` 用 `systemd-run --user --collect --quiet` 跑一次联网的 `npx -y <pkg>@latest --version` 刷 `~/.npm/_npx` 缓存
 - uvx：天生秒起，不需要额外动作
 - brew：unit 里不写更新逻辑，交给 `brew upgrade`
-- release 二进制：优先用上游自带的自更新（如 `magpie update`）；没有就在 unit 里内联一行（`ExecStartPre=` / `ExecStartPost=` + `/bin/bash -c '…'`）查 release → 下载 → 校验 → 原子替换。**内联优于单独脚本，严禁单独写脚本**
+- release 二进制：优先用上游自带的自更新（如 `magpie update`）；没有就在 unit 里内联一行（`ExecStartPre=` / `ExecStartPost=` + `/bin/bash -c '…'`）查 release → 下载 → 校验 → 原子替换。**内联优于单独脚本，严禁为了一个自动更新单独写放 sh 脚本！！**
 
 ## 5. 按需唤醒
 
